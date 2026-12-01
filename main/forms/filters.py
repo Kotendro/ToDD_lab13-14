@@ -8,6 +8,7 @@ from datetime import datetime, time, timedelta
 from django import forms
 from django.utils import timezone
 
+from main.common.input_rules import apply_input_rule, get_input_rule
 from main.db.repository import to_object_id
 from main.documents.fields import (
     BOOLEAN,
@@ -33,27 +34,56 @@ class DocumentFilterForm(forms.Form):
 
     reference_choices - варианты для полей-ссылок: {путь поля: [(id, подпись)]}.
 
+    Ограничения ввода (только буквы, только цифры и т.д.) берутся
+    из main/common/input_rules.py по document_type и пути поля -
+    те же, что и у форм создания/редактирования.
+    Если "от" больше "до", у поля "до" появляется ошибка.
+
     get_query() возвращает готовый фильтр для collection.find(),
     self.groups - поля, сгруппированные для шаблона, как в БД 11-12.
     """
 
-    def __init__(self, *args, document_fields, reference_choices=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        document_fields,
+        document_type=None,
+        reference_choices=None,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
         self.document_fields = document_fields
         reference_choices = reference_choices or {}
         self.groups = []
+        self.ranges = []
 
         for document_field in document_fields:
             names = self.add_filter_fields(
                 document_field,
                 reference_choices.get(document_field.path, []),
             )
+            for name in names:
+                form_field = self.fields[name]
+                apply_input_rule(
+                    form_field,
+                    get_input_rule(document_type, document_field.path, form_field),
+                )
+
             self.groups.append(
                 {
                     "label": document_field.label,
                     "fields": [self[name] for name in names],
                 }
             )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        for start_name, end_name in self.ranges:
+            start = cleaned_data.get(start_name)
+            end = cleaned_data.get(end_name)
+            if start is not None and end is not None and start > end:
+                self.add_error(end_name, "Значение «до» меньше значения «от».")
+        return cleaned_data
 
     def add_filter_fields(self, document_field, reference_choices):
         """Добавить поля формы для одного поля документа, вернуть их имена."""
@@ -118,6 +148,7 @@ class DocumentFilterForm(forms.Form):
                 widget=make_widget({"placeholder": placeholder}),
             )
             names.append(range_name)
+        self.ranges.append(tuple(names))
         return names
 
     def get_values(self):

@@ -73,6 +73,7 @@ class BaseDocumentReportType:
         return DocumentFilterForm(
             data,
             document_fields=self.filter_fields,
+            document_type=self.key,
             reference_choices=self.get_reference_choices(),
         )
 

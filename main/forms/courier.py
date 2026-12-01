@@ -3,26 +3,22 @@ __all__ = [
 ]
 
 from django import forms
+from django.utils import timezone
 
 from main.db import CourierRepository
 from main.documents import TRANSPORT_CHOICES
 
 from .base import DocumentForm, date_to_datetime, datetime_to_date
-from .validators import letters_validator, normalize_phone, phone_validator
+from .validators import normalize_phone
 
 
 class CourierForm(DocumentForm):
-    last_name = forms.CharField(label="Фамилия", max_length=60, validators=[letters_validator])
-    first_name = forms.CharField(label="Имя", max_length=60, validators=[letters_validator])
-    middle_name = forms.CharField(
-        label="Отчество", max_length=60, required=False, validators=[letters_validator]
-    )
-    phone = forms.CharField(
-        label="Телефон",
-        max_length=25,
-        validators=[phone_validator],
-        widget=forms.TextInput(attrs={"inputmode": "tel"}),
-    )
+    document_type = "courier"
+
+    last_name = forms.CharField(label="Фамилия", max_length=60)
+    first_name = forms.CharField(label="Имя", max_length=60)
+    middle_name = forms.CharField(label="Отчество", max_length=60, required=False)
+    phone = forms.CharField(label="Телефон", max_length=25)
     transport = forms.ChoiceField(label="Транспорт", choices=TRANSPORT_CHOICES)
     hired_at = forms.DateField(
         label="Дата приёма на работу",
@@ -35,8 +31,16 @@ class CourierForm(DocumentForm):
         ("Работа", ["transport", "hired_at", "is_active"]),
     ]
 
+    def clean_hired_at(self):
+        hired_at = self.cleaned_data["hired_at"]
+        if hired_at > timezone.localdate():
+            raise forms.ValidationError("Дата приёма не может быть в будущем.")
+        return hired_at
+
     def clean_phone(self):
         phone = normalize_phone(self.cleaned_data["phone"])
+        if not 10 <= len(phone.lstrip("+")) <= 15:
+            raise forms.ValidationError("В номере телефона должно быть от 10 до 15 цифр.")
         if CourierRepository().exists({"phone": phone}, exclude_pk=self.pk):
             raise forms.ValidationError("Курьер с таким телефоном уже есть.")
         return phone

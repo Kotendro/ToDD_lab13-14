@@ -2,7 +2,10 @@ __all__ = [
     "ParcelForm",
 ]
 
+from decimal import Decimal
+
 from django import forms
+from django.utils import timezone
 
 from main.db import CourierRepository, ParcelRepository
 from main.db.repository import courier_snapshot
@@ -10,11 +13,9 @@ from main.documents import STATUS_CHOICES
 
 from .base import DocumentForm, date_to_datetime, datetime_to_date
 from .validators import (
-    letters_validator,
     passport_number_validator,
     passport_series_validator,
     postal_code_validator,
-    tracking_number_validator,
 )
 
 PERSONS = (
@@ -32,30 +33,25 @@ def person_form_fields():
     ФИО, адрес и паспортные данные. Ключ - путь внутри вложенного документа.
     """
     return {
-        "last_name": forms.CharField(label="Фамилия", max_length=60, validators=[letters_validator]),
-        "first_name": forms.CharField(label="Имя", max_length=60, validators=[letters_validator]),
-        "middle_name": forms.CharField(
-            label="Отчество", max_length=60, required=False, validators=[letters_validator]
-        ),
+        "last_name": forms.CharField(label="Фамилия", max_length=60),
+        "first_name": forms.CharField(label="Имя", max_length=60),
+        "middle_name": forms.CharField(label="Отчество", max_length=60, required=False),
         "address.city": forms.CharField(label="Город", max_length=80),
         "address.street": forms.CharField(label="Улица, дом, квартира", max_length=150),
         "address.postal_code": forms.CharField(
             label="Индекс",
             max_length=6,
             validators=[postal_code_validator],
-            widget=forms.TextInput(attrs={"inputmode": "numeric"}),
         ),
         "passport.series": forms.CharField(
             label="Серия паспорта",
             max_length=4,
             validators=[passport_series_validator],
-            widget=forms.TextInput(attrs={"inputmode": "numeric"}),
         ),
         "passport.number": forms.CharField(
             label="Номер паспорта",
             max_length=6,
             validators=[passport_number_validator],
-            widget=forms.TextInput(attrs={"inputmode": "numeric"}),
         ),
         "passport.issued_by": forms.CharField(label="Кем выдан", max_length=150),
         "passport.issued_at": forms.DateField(
@@ -72,25 +68,23 @@ def form_name(prefix, path):
 class ParcelForm(DocumentForm):
     """
     Форма посылки. Отправитель и получатель - вложенные документы
-    с одинаковым набором полей, поэтому их поля создаются в __init__
+    с одинаковым набором полей, поэтому их поля создаются в setup_fields
     из person_form_fields() с префиксом sender_ / recipient_.
     """
 
-    tracking_number = forms.CharField(
-        label="Трек-номер",
-        max_length=20,
-        validators=[tracking_number_validator],
-    )
+    document_type = "parcel"
+
+    tracking_number = forms.CharField(label="Трек-номер", max_length=20)
     weight_kg = forms.DecimalField(
         label="Масса, кг",
-        min_value=0.01,
-        max_digits=7,
+        min_value=Decimal("0.01"),
+        max_value=Decimal("1000"),
+        max_digits=6,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"step": "0.01"}),
     )
-    length_cm = forms.IntegerField(label="Длина, см", min_value=1)
-    width_cm = forms.IntegerField(label="Ширина, см", min_value=1)
-    height_cm = forms.IntegerField(label="Высота, см", min_value=1)
+    length_cm = forms.IntegerField(label="Длина, см", min_value=1, max_value=500)
+    width_cm = forms.IntegerField(label="Ширина, см", min_value=1, max_value=500)
+    height_cm = forms.IntegerField(label="Высота, см", min_value=1, max_value=500)
     courier = forms.ChoiceField(label="Курьер", required=False)
     status = forms.ChoiceField(label="Статус", choices=STATUS_CHOICES)
     sent_at = forms.DateTimeField(
@@ -105,15 +99,16 @@ class ParcelForm(DocumentForm):
         widget=DATETIME_WIDGET,
     )
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def setup_fields(self):
         self.fieldsets = [("Посылка", ["tracking_number", "status"])]
+        self.field_paths = {}
 
         for prefix, title in PERSONS:
             names = []
             for path, field in person_form_fields().items():
                 name = form_name(prefix, path)
                 self.fields[name] = field
+                self.field_paths[name] = f"{prefix}.{path}"
                 names.append(name)
             self.fieldsets.append((title, names))
 
@@ -125,6 +120,9 @@ class ParcelForm(DocumentForm):
         self.couriers = CourierRepository()
         self.fields["courier"].choices = [("", "Не назначен"), *self.couriers.choices()]
 
+    def get_field_path(self, name):
+        return self.field_paths.get(name, name)
+
     def clean_tracking_number(self):
         tracking_number = self.cleaned_data["tracking_number"].strip().upper()
         if ParcelRepository().exists({"tracking_number": tracking_number}, exclude_pk=self.pk):
@@ -132,10 +130,29 @@ class ParcelForm(DocumentForm):
         return tracking_number
 
     def clean(self):
+        """
+        Проверки, которые зависят от нескольких полей или от текущего времени:
+        даты не в будущем, получение не раньше отправления, статус согласован
+        с датой получения, паспорт выдан до отправки посылки.
+        """
         cleaned_data = super().clean()
         sent_at = cleaned_data.get("sent_at")
         received_at = cleaned_data.get("received_at")
         status = cleaned_data.get("status")
+        now = timezone.now()
+
+        if sent_at and sent_at > now:
+            self.add_error("sent_at", "Дата отправления не может быть в будущем.")
+        if received_at and received_at > now:
+            self.add_error("received_at", "Дата получения не может быть в будущем.")
+
+        for prefix, _ in PERSONS:
+            name = form_name(prefix, "passport.issued_at")
+            issued_at = cleaned_data.get(name)
+            if issued_at and issued_at > timezone.localdate():
+                self.add_error(name, "Дата выдачи паспорта не может быть в будущем.")
+            elif issued_at and sent_at and issued_at > timezone.localtime(sent_at).date():
+                self.add_error(name, "Паспорт выдан позже отправки посылки.")
 
         if sent_at and received_at and received_at < sent_at:
             self.add_error("received_at", "Посылка не может быть получена раньше отправления.")

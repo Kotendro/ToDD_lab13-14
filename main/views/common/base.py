@@ -50,6 +50,7 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
             self._filter_form = DocumentFilterForm(
                 self.request.GET,
                 document_fields=self.filter_fields,
+                document_type=self.url_name,
                 reference_choices=self.get_reference_choices(),
             )
         return self._filter_form

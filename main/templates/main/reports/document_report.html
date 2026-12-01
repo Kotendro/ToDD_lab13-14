@@ -28,9 +28,18 @@
                 </label>
                 <div class="flex gap-2">
                     {% for field in group.fields %}
-                        {% render_field field class="w-full min-w-0 px-2 py-1 border border-gray-300 bg-white text-sm text-gray-700 focus:outline-none" %}
+                        {% if field.errors %}
+                            {% render_field field class="w-full min-w-0 px-2 py-1 border border-red-400 bg-white text-sm text-gray-700 focus:outline-none" %}
+                        {% else %}
+                            {% render_field field class="w-full min-w-0 px-2 py-1 border border-gray-300 bg-white text-sm text-gray-700 focus:outline-none" %}
+                        {% endif %}
                     {% endfor %}
                 </div>
+                {% for field in group.fields %}
+                    {% for error in field.errors %}
+                        <p class="mt-1 text-xs text-red-700">{{ error }}</p>
+                    {% endfor %}
+                {% endfor %}
             </div>
         {% endfor %}
     </div>
