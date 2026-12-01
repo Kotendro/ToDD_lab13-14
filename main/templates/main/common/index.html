@@ -1,0 +1,25 @@
+{% extends "main/base.html" %}
+
+{% block title %}Главная{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl font-bold mb-6 text-gray-800">Курьерская доставка</h1>
+
+<div class="flex flex-wrap gap-12">
+    {% for section in sections %}
+        <div>
+            <h2 class="text-lg font-semibold text-gray-700 mb-2">{{ section.group }}</h2>
+            <ul class="space-y-2">
+                {% for item in section.items %}
+                    <li>
+                        <a href="{{ item.url }}">{{ item.title }}</a>
+                        {% if item.count is not None %}
+                            <span class="text-sm text-gray-500">({{ item.count }})</span>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

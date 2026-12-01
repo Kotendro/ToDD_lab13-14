@@ -1,0 +1,31 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Курьерская доставка{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/output.css' %}">
+</head>
+<body>
+    <header class="bg-gray-800 py-4">
+        <nav class="container mx-auto flex gap-4 px-4">
+            <a href="{% url 'main:index' %}" class="text-white hover:text-gray-300">Главная</a>
+            <a href="{% url 'main:parcel_list' %}" class="text-white hover:text-gray-300">Посылки</a>
+            <a href="{% url 'main:courier_list' %}" class="text-white hover:text-gray-300">Курьеры</a>
+            <a href="{% url 'main:document_report' %}" class="text-white hover:text-gray-300">Отчёт</a>
+        </nav>
+    </header>
+
+    <main class="container mx-auto px-4 py-6">
+        {% for message in messages %}
+            <div class="{% if message.tags == 'error' %}bg-red-100 border border-red-400 text-red-700{% else %}bg-gray-100 border border-gray-300 text-gray-700{% endif %} px-4 py-3 mb-4">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
