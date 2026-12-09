@@ -38,6 +38,9 @@ class DocumentForm(forms.Form):
     pk редактируемого документа передаётся в форму, чтобы проверки
     уникальности не находили сам этот документ.
 
+    reference_fields - поля-ссылки на другие документы:
+    {имя поля формы: url_name списка, где этот документ выбирается}.
+
     Ограничения ввода берутся из main/common/input_rules.py по типу
     документа (document_type) и пути поля в документе (get_field_path) -
     те же, что и у фильтров списка.
@@ -45,6 +48,7 @@ class DocumentForm(forms.Form):
 
     document_type = None
     fieldsets = []
+    reference_fields = {}
 
     def __init__(self, *args, pk=None, **kwargs):
         super().__init__(*args, **kwargs)

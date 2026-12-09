@@ -7,6 +7,7 @@ __all__ = [
 
 from urllib.parse import urlencode
 
+from django import forms
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.shortcuts import redirect
@@ -15,9 +16,20 @@ from django.views import View
 from django.views.generic import FormView, TemplateView
 from pymongo import ASCENDING, DESCENDING
 
+from main.common.widgets import PICK_PARAM
+from main.db.drafts import FormDraftRepository
 from main.forms import DocumentFilterForm
 
 from .mixins import DocumentMixin, ReturnUrlMixin
+
+DRAFT_PARAM = "draft"
+PICKED_PARAM = "picked"
+
+
+def add_query(url, **params):
+    """Дописать параметры к адресу, в котором уже может быть query."""
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}{urlencode(params)}"
 
 
 class BaseDocumentListView(DocumentMixin, TemplateView):
@@ -151,6 +163,7 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
             }
             for title, url_name, param in self.based_on
         ]
+        context["pick"] = self.get_pick_context()
         context["rows"] = [
             {
                 "pk": str(document["_id"]),
@@ -166,9 +179,103 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
         ]
         return context
 
+    def get_pick_context(self):
+        """
+        Режим выбора документа для формы (?pick=<ключ черновика>):
+        вместо кнопок создания/изменения - "Выбрать" и "Отмена".
+        "Выбрать" возвращает на форму с параметрами draft и picked=<id>.
+        """
+        key = self.request.GET.get(PICK_PARAM)
+        draft = FormDraftRepository().get(key)
+        if draft is None:
+            return None
+
+        return_url = add_query(draft["return_url"], **{DRAFT_PARAM: key})
+        return {
+            "form_title": draft["form_title"],
+            "field_title": draft["field_title"],
+            "select_url": f"{return_url}&{PICKED_PARAM}=",
+            "cancel_url": return_url,
+        }
+
 
 class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
+    """
+    Общая логика форм создания и редактирования.
+
+    Связанные документы (поля из form_class.reference_fields) выбираются
+    не из выпадающего списка, а на странице списка: кнопка "Выбрать..."
+    сохраняет введённое в черновик (коллекция form_drafts) и переводит
+    на список, после выбора форма открывается снова с теми же данными
+    и выбранным документом.
+    """
+
     template_name = "main/common/form.html"
+
+    def get_base_initial(self):
+        """Начальные значения формы без учёта черновика."""
+        return super().get_initial()
+
+    def get_initial(self):
+        """
+        Если вернулись со страницы выбора (?draft=...&picked=...),
+        восстановить введённые раньше значения и подставить выбранный документ.
+        """
+        initial = self.get_base_initial()
+        draft = FormDraftRepository().pop(self.request.GET.get(DRAFT_PARAM))
+        if draft is None:
+            return initial
+
+        for name, values in draft["data"].items():
+            initial[name] = values if len(values) > 1 else values[0]
+        for name, field in self.form_class.base_fields.items():
+            if isinstance(field, forms.BooleanField) and name not in draft["data"]:
+                initial[name] = False
+
+        picked = self.request.GET.get(PICKED_PARAM)
+        if picked:
+            initial[draft["field_name"]] = picked
+        return initial
+
+    def post(self, request, *args, **kwargs):
+        field_name = request.POST.get(PICK_PARAM)
+        if field_name:
+            return self.start_pick(field_name)
+        return super().post(request, *args, **kwargs)
+
+    def start_pick(self, field_name):
+        """
+        Нажата кнопка "Выбрать..." у поля field_name: форма не проверяется
+        и не сохраняется, введённое кладётся в черновик, а пользователь
+        переходит на список связанных документов в режиме выбора.
+        """
+        url_name = self.form_class.reference_fields.get(field_name)
+        if url_name is None:
+            return redirect(self.request.get_full_path())
+
+        data = self.request.POST.copy()
+        for key in ("csrfmiddlewaretoken", PICK_PARAM):
+            data.pop(key, None)
+
+        key = FormDraftRepository().save(
+            data=dict(data.lists()),
+            field_name=field_name,
+            return_url=self.get_form_url(),
+            form_title=self.get_form_title(),
+            field_title=str(self.form_class.base_fields[field_name].label),
+        )
+        return redirect(add_query(reverse(f"main:{url_name}_list"), **{PICK_PARAM: key}))
+
+    def get_form_url(self):
+        """Адрес формы без параметров черновика - сюда вернёмся после выбора."""
+        query = self.request.GET.copy()
+        for key in (DRAFT_PARAM, PICKED_PARAM):
+            query.pop(key, None)
+        query_string = query.urlencode()
+        return f"{self.request.path}?{query_string}" if query_string else self.request.path
+
+    def get_form_title(self):
+        return self.title
 
     def get_success_url(self):
         return self.get_return_url()
@@ -189,12 +296,15 @@ class BaseDocumentCreateView(BaseDocumentFormView):
     ?courier=<id> - так работает "создать на основании".
     """
 
-    def get_initial(self):
-        initial = super().get_initial()
+    def get_base_initial(self):
+        initial = super().get_base_initial()
         for name in self.form_class.base_fields:
             if name in self.request.GET:
                 initial[name] = self.request.GET[name]
         return initial
+
+    def get_form_title(self):
+        return f"Добавление: {self.title.lower()}"
 
     def form_valid(self, form):
         document = form.to_document()
@@ -214,8 +324,11 @@ class BaseDocumentUpdateView(BaseDocumentFormView):
     Вьюха - Общий шаблон для странички form при редактировании.
     """
 
-    def get_initial(self):
+    def get_base_initial(self):
         return self.form_class.document_to_initial(self.get_document())
+
+    def get_form_title(self):
+        return f"Редактирование: {self.get_document_title(self.get_document())}"
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()

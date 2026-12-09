@@ -1,0 +1,7 @@
+<div class="flex gap-2">
+    <input type="hidden" name="{{ widget.name }}" value="{{ widget.value|default_if_none:'' }}">
+    <input type="text" readonly placeholder="Не выбрано" value="{{ widget.display }}"{% include "django/forms/widgets/attrs.html" %}>
+    <button type="submit" name="{{ widget.pick_param }}" value="{{ widget.name }}" formnovalidate class="shrink-0 px-4 py-2 bg-gray-200 text-gray-700 hover:bg-gray-300">
+        Выбрать…
+    </button>
+</div>

@@ -8,7 +8,8 @@ from django import forms
 from django.utils import timezone
 
 from main.db import CourierRepository, ParcelRepository
-from main.db.repository import courier_snapshot
+from main.common.widgets import RelatedPickerWidget
+from main.db.repository import courier_full_name, courier_snapshot
 from main.documents import STATUS_CHOICES
 
 from .base import DocumentForm, date_to_datetime, datetime_to_date
@@ -73,6 +74,7 @@ class ParcelForm(DocumentForm):
     """
 
     document_type = "parcel"
+    reference_fields = {"courier": "courier"}
 
     tracking_number = forms.CharField(label="Трек-номер", max_length=20)
     weight_kg = forms.DecimalField(
@@ -85,7 +87,7 @@ class ParcelForm(DocumentForm):
     length_cm = forms.IntegerField(label="Длина, см", min_value=1, max_value=500)
     width_cm = forms.IntegerField(label="Ширина, см", min_value=1, max_value=500)
     height_cm = forms.IntegerField(label="Высота, см", min_value=1, max_value=500)
-    courier = forms.ChoiceField(label="Курьер", required=False)
+    courier = forms.CharField(label="Курьер", required=False)
     status = forms.ChoiceField(label="Статус", choices=STATUS_CHOICES)
     sent_at = forms.DateTimeField(
         label="Дата и время отправления",
@@ -118,10 +120,20 @@ class ParcelForm(DocumentForm):
         ]
 
         self.couriers = CourierRepository()
-        self.fields["courier"].choices = [("", "Не назначен"), *self.couriers.choices()]
+        self.fields["courier"].widget = RelatedPickerWidget(get_label=self.courier_label)
 
     def get_field_path(self, name):
         return self.field_paths.get(name, name)
+
+    def courier_label(self, courier_id):
+        courier = self.couriers.get(courier_id)
+        return courier_full_name(courier) if courier else None
+
+    def clean_courier(self):
+        courier_id = self.cleaned_data["courier"]
+        if courier_id and self.couriers.get(courier_id) is None:
+            raise forms.ValidationError("Курьер не найден - выберите его заново.")
+        return courier_id
 
     def clean_tracking_number(self):
         tracking_number = self.cleaned_data["tracking_number"].strip().upper()
@@ -209,8 +221,7 @@ class ParcelForm(DocumentForm):
         courier = None
         if data["courier"]:
             courier_document = self.couriers.get(data["courier"])
-            if courier_document is not None:
-                courier = courier_snapshot(courier_document["_id"], courier_document)
+            courier = courier_snapshot(courier_document["_id"], courier_document)
 
         return {
             "tracking_number": data["tracking_number"],

@@ -7,6 +7,8 @@ __all__ = [
 from django.conf import settings
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
+DRAFT_LIFETIME_SECONDS = 60 * 60
+
 _client = None
 _indexes_ready = False
 
@@ -37,6 +39,8 @@ def ensure_indexes(db):
     """
     Индексы коллекций. create_index идемпотентен,
     поэтому вызывать можно сколько угодно раз.
+    form_drafts.created_at - TTL-индекс: MongoDB сама удаляет
+    черновики форм старше DRAFT_LIFETIME_SECONDS.
     """
     db.parcels.create_index("tracking_number", unique=True)
     db.parcels.create_index([("sent_at", DESCENDING)])
@@ -44,3 +48,4 @@ def ensure_indexes(db):
     db.parcels.create_index("courier.id")
     db.couriers.create_index("phone", unique=True)
     db.couriers.create_index([("last_name", ASCENDING), ("first_name", ASCENDING)])
+    db.form_drafts.create_index("created_at", expireAfterSeconds=DRAFT_LIFETIME_SECONDS)
