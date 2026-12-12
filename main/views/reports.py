@@ -10,11 +10,6 @@ from main.reports.pdf import build_pdf_filename, build_report_pdf
 
 
 class DocumentReportView(TemplateView):
-    """
-    Страница отчёта: выбор типа документов (type), параметры отбора
-    (та же форма фильтров, что и у списка), таблица и ссылка на PDF.
-    Отчёт строится только после нажатия "Создать" (submitted=1).
-    """
 
     template_name = "main/reports/document_report.html"
 

@@ -16,7 +16,6 @@ from .connection import get_db
 
 
 def to_object_id(value):
-    """ObjectId из строки или None, если строка не похожа на ObjectId."""
     if isinstance(value, ObjectId):
         return value
     try:
@@ -26,14 +25,7 @@ def to_object_id(value):
 
 
 class DocumentQuery:
-    """
-    Ленивый результат find() для Django Paginator.
-
-    Paginator вызывает count() и берёт срез [start:stop] -
-    срез превращается в skip/limit запроса к MongoDB,
-    поэтому из базы читается только текущая страница.
-    """
-
+    """Обертка для Django Paginator"""
     def __init__(self, collection, query=None, sort=None):
         self.collection = collection
         self.query = query or {}
@@ -59,8 +51,6 @@ class DocumentQuery:
 
 
 class DocumentRepository:
-    """Базовые операции с одной коллекцией: поиск, чтение, вставка, обновление, удаление."""
-
     collection_name = None
 
     def __init__(self, db=None):
@@ -117,17 +107,12 @@ class ParcelRepository(DocumentRepository):
         return self.count({"courier.id": to_object_id(courier_id)})
 
     def update_courier_snapshot(self, courier_id, courier):
-        """
-        В посылке хранится копия ФИО и телефона курьера,
-        поэтому после изменения курьера копии обновляются во всех его посылках.
-        """
         return self.collection.update_many(
             {"courier.id": to_object_id(courier_id)},
             {"$set": {"courier": courier_snapshot(courier_id, courier)}},
         ).modified_count
 
     def parcels_count_by_courier(self, courier_ids):
-        """Словарь {id курьера: количество посылок} одним aggregate-запросом."""
         pipeline = [
             {"$match": {"courier.id": {"$in": list(courier_ids)}}},
             {"$group": {"_id": "$courier.id", "count": {"$sum": 1}}},

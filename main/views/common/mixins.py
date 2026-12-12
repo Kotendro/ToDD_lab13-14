@@ -9,14 +9,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 
 class DocumentMixin:
-    """
-    Миксин - вьюха работает с одним типом документов.
-
-    repository_class - репозиторий коллекции, url_name - префикс
-    имён маршрутов (parcel -> main:parcel_list, main:parcel_edit ...),
-    title / title_plural - названия типа документа для заголовков,
-    *_message - сообщения после операций.
-    """
 
     repository_class = None
     url_name = None
@@ -44,11 +36,6 @@ class DocumentMixin:
 
 
 class ReturnUrlMixin:
-    """
-    Миксин - адрес возврата на list после операции.
-    Адрес берётся из параметра next (GET или POST), чтобы пользователь
-    вернулся на ту же страницу со всеми query (page, сортировка, фильтры).
-    """
 
     return_url_param = "next"
 

@@ -59,15 +59,6 @@ def format_value(value, kind=TEXT, choices=()):
 
 @dataclass(frozen=True)
 class DocumentField:
-    """
-    Описание поля документа для таблицы, сортировки и фильтров.
-
-    path      - путь к значению в документе через точку;
-    kind      - тип значения (text, int, float, date, datetime, choice, bool, ref);
-    display   - своя функция отображения (document -> str), если путь
-                указывает не на то, что надо показать (например, ФИО);
-    sortable  - можно ли сортировать таблицу по этому полю.
-    """
 
     path: str
     label: str

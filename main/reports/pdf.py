@@ -50,13 +50,6 @@ def build_pdf_filename(report_key: str) -> str:
 
 
 def build_report_pdf(report) -> bytes:
-    """
-    Сформировать PDF-файл отчёта со списком документов.
-
-    Страница альбомная (в списке посылок много колонок), ширины колонок
-    берутся из report.column_widths пропорционально ширине страницы.
-    Шапка таблицы повторяется на каждой странице, под таблицей - итоги.
-    """
     _register_fonts()
 
     title_style = ParagraphStyle(

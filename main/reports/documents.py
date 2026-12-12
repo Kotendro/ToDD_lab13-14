@@ -49,12 +49,6 @@ class DocumentReport:
 class BaseDocumentReportType:
     """
     Отчёт - список документов одного типа по параметрам.
-
-    Параметры - та же форма фильтров, что и на странице списка
-    (filter_fields), колонки отчёта - report_fields.
-    Наследник может добавить вычисляемые колонки (get_extra_columns)
-    и строку итогов (get_totals).
-    column_widths - относительные ширины колонок для PDF.
     """
 
     key = None

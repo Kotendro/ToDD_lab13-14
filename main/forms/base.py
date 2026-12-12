@@ -12,7 +12,6 @@ from main.common.input_rules import apply_input_rule, get_input_rule
 
 
 def date_to_datetime(value):
-    """MongoDB не хранит отдельный тип "дата", поэтому дата сохраняется как полночь UTC."""
     if value is None:
         return None
     return datetime.combine(value, time.min, tzinfo=timezone.utc)
@@ -27,24 +26,6 @@ def datetime_to_date(value):
 
 
 class DocumentForm(forms.Form):
-    """
-    Общая форма документа MongoDB.
-
-    Наследник описывает поля формы, группы полей (fieldsets) для шаблона
-    и два преобразования:
-        - document_to_initial(document) - документ -> начальные значения формы;
-        - to_document() - cleaned_data -> документ для записи в коллекцию.
-
-    pk редактируемого документа передаётся в форму, чтобы проверки
-    уникальности не находили сам этот документ.
-
-    reference_fields - поля-ссылки на другие документы:
-    {имя поля формы: url_name списка, где этот документ выбирается}.
-
-    Ограничения ввода берутся из main/common/input_rules.py по типу
-    документа (document_type) и пути поля в документе (get_field_path) -
-    те же, что и у фильтров списка.
-    """
 
     document_type = None
     fieldsets = []

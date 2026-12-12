@@ -14,7 +14,6 @@ _indexes_ready = False
 
 
 def get_client():
-    """Один MongoClient на процесс: он сам держит пул соединений."""
     global _client
     if _client is None:
         _client = MongoClient(
@@ -26,7 +25,6 @@ def get_client():
 
 
 def get_db():
-    """База проекта. При первом обращении создаются индексы."""
     global _indexes_ready
     db = get_client()[settings.MONGO["NAME"]]
     if not _indexes_ready:
@@ -36,12 +34,6 @@ def get_db():
 
 
 def ensure_indexes(db):
-    """
-    Индексы коллекций. create_index идемпотентен,
-    поэтому вызывать можно сколько угодно раз.
-    form_drafts.created_at - TTL-индекс: MongoDB сама удаляет
-    черновики форм старше DRAFT_LIFETIME_SECONDS.
-    """
     db.parcels.create_index("tracking_number", unique=True)
     db.parcels.create_index([("sent_at", DESCENDING)])
     db.parcels.create_index("status")

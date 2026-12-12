@@ -29,10 +29,6 @@ DATETIME_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"]
 
 
 def person_form_fields():
-    """
-    Поля формы одного участника (отправителя или получателя):
-    ФИО, адрес и паспортные данные. Ключ - путь внутри вложенного документа.
-    """
     return {
         "last_name": forms.CharField(label="Фамилия", max_length=60),
         "first_name": forms.CharField(label="Имя", max_length=60),
@@ -67,11 +63,6 @@ def form_name(prefix, path):
 
 
 class ParcelForm(DocumentForm):
-    """
-    Форма посылки. Отправитель и получатель - вложенные документы
-    с одинаковым набором полей, поэтому их поля создаются в setup_fields
-    из person_form_fields() с префиксом sender_ / recipient_.
-    """
 
     document_type = "parcel"
     reference_fields = {"courier": "courier"}
@@ -142,11 +133,7 @@ class ParcelForm(DocumentForm):
         return tracking_number
 
     def clean(self):
-        """
-        Проверки, которые зависят от нескольких полей или от текущего времени:
-        даты не в будущем, получение не раньше отправления, статус согласован
-        с датой получения, паспорт выдан до отправки посылки.
-        """
+
         cleaned_data = super().clean()
         sent_at = cleaned_data.get("sent_at")
         received_at = cleaned_data.get("received_at")
@@ -200,7 +187,6 @@ class ParcelForm(DocumentForm):
         return initial
 
     def person_document(self, prefix):
-        """Вложенный документ участника из полей формы с префиксом prefix."""
         data = self.cleaned_data
         person = {"address": {}, "passport": {}}
         for path in person_form_fields():
