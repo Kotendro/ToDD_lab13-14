@@ -8,14 +8,16 @@
     <title>{% block title %}Курьерская доставка{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/output.css' %}">
     <script src="{% static 'js/input-rules.js' %}" defer></script>
+    {% block scripts %}{% endblock %}
 </head>
 <body>
     <header class="bg-gray-800 py-4">
         <nav class="container mx-auto flex gap-4 px-4">
             <a href="{% url 'main:index' %}" class="text-white hover:text-gray-300">Главная</a>
+            <a href="{% url 'main:receipt_list' %}" class="text-white hover:text-gray-300">Чеки</a>
             <a href="{% url 'main:parcel_list' %}" class="text-white hover:text-gray-300">Посылки</a>
-            <a href="{% url 'main:courier_list' %}" class="text-white hover:text-gray-300">Курьеры</a>
-            <a href="{% url 'main:document_report' %}" class="text-white hover:text-gray-300">Отчёт</a>
+            <a href="{% url 'main:receipt_report' %}" class="text-white hover:text-gray-300">Отчёт по чекам</a>
+            <a href="{% url 'main:parcel_report' %}" class="text-white hover:text-gray-300">Отчёт по посылкам</a>
         </nav>
     </header>
 

@@ -1,11 +1,12 @@
 __all__ = [
     "DocumentQuery",
+    "AggregateQuery",
     "DocumentRepository",
+    "ReceiptRepository",
     "ParcelRepository",
-    "CourierRepository",
     "to_object_id",
-    "courier_full_name",
-    "courier_snapshot",
+    "person_full_name",
+    "receipt_snapshot",
 ]
 
 from bson import ObjectId
@@ -16,6 +17,7 @@ from .connection import get_db
 
 
 def to_object_id(value):
+    """ObjectId из строки или None, если строка не похожа на ObjectId."""
     if isinstance(value, ObjectId):
         return value
     try:
@@ -24,8 +26,28 @@ def to_object_id(value):
         return None
 
 
+def person_full_name(person):
+    """Фамилия Имя Отчество из вложенного документа с ФИО."""
+    if not person:
+        return ""
+    parts = [person.get("last_name"), person.get("first_name"), person.get("middle_name")]
+    return " ".join(part for part in parts if part)
+
+
+def receipt_snapshot(receipt):
+    """Ссылка на чек, которая хранится в посылке: id и номер (номер - чтобы показывать без запроса)."""
+    return {"id": receipt["_id"], "number": receipt["receipt_number"]}
+
+
 class DocumentQuery:
-    """Обертка для Django Paginator"""
+    """
+    Ленивый результат find() для Django Paginator.
+
+    Paginator вызывает count() и берёт срез [start:stop] -
+    срез превращается в skip/limit запроса к MongoDB,
+    поэтому из базы читается только текущая страница.
+    """
+
     def __init__(self, collection, query=None, sort=None):
         self.collection = collection
         self.query = query or {}
@@ -50,7 +72,42 @@ class DocumentQuery:
         return list(self.collection.find(self.query).sort(self.sort).skip(key).limit(1))[0]
 
 
+class AggregateQuery:
+    """
+    Ленивый результат aggregate() для Django Paginator - как DocumentQuery,
+    только для конвейера (pipeline). count() добавляет в конец $count,
+    срез - $skip и $limit.
+    """
+
+    def __init__(self, collection, pipeline):
+        self.collection = collection
+        self.pipeline = pipeline
+
+    def count(self):
+        result = list(self.collection.aggregate([*self.pipeline, {"$count": "total"}]))
+        return result[0]["total"] if result else 0
+
+    def __len__(self):
+        return self.count()
+
+    def __iter__(self):
+        return iter(self.collection.aggregate(self.pipeline))
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            start, stop = key.start or 0, key.stop
+        else:
+            start, stop = key, key + 1
+        stages = [{"$skip": start}]
+        if stop is not None:
+            stages.append({"$limit": max(stop - start, 0)})
+        result = list(self.collection.aggregate([*self.pipeline, *stages]))
+        return result if isinstance(key, slice) else result[0]
+
+
 class DocumentRepository:
+    """Базовые операции с одной коллекцией: поиск, чтение, вставка, обновление, удаление."""
+
     collection_name = None
 
     def __init__(self, db=None):
@@ -87,48 +144,63 @@ class DocumentRepository:
         return self.collection.count_documents(query, limit=1) > 0
 
 
-class CourierRepository(DocumentRepository):
-    collection_name = "couriers"
+class ReceiptRepository(DocumentRepository):
+    collection_name = "receipts"
 
-    def choices(self, only_active=False):
-        """Пары (id, "Фамилия Имя Отчество") для выпадающих списков."""
-        query = {"is_active": True} if only_active else {}
-        cursor = self.collection.find(
-            query,
-            {"last_name": 1, "first_name": 1, "middle_name": 1},
-        ).sort([("last_name", 1), ("first_name", 1)])
-        return [(str(doc["_id"]), courier_full_name(doc)) for doc in cursor]
+    def store_names(self):
+        """Названия магазинов из всех чеков (distinct) - для фильтра на главной."""
+        return sorted(self.collection.distinct("store.name"))
+
+    def cards(self, receipt_query=None, card_query=None):
+        """
+        Карточки главной страницы: чек + его посылка одним запросом aggregate.
+
+        receipt_query - условия на сам чек (до объединения, работают индексы чеков);
+        $lookup подтягивает к каждому чеку посылки, у которых receipt.id
+        равен _id чека (по уникальному индексу их не больше одной),
+        $addFields кладёт её в поле parcel (null, если посылки нет);
+        card_query - условия на уже объединённую карточку, например
+        на статус посылки или её трек-номер.
+        """
+        pipeline = [
+            {"$match": receipt_query or {}},
+            {"$sort": {"purchased_at": DESCENDING, "_id": DESCENDING}},
+            {
+                "$lookup": {
+                    "from": ParcelRepository.collection_name,
+                    "localField": "_id",
+                    "foreignField": "receipt.id",
+                    "as": "parcels",
+                }
+            },
+            {"$addFields": {"parcel": {"$first": "$parcels"}}},
+            {"$project": {"parcels": 0}},
+        ]
+        if card_query:
+            pipeline.append({"$match": card_query})
+        return AggregateQuery(self.collection, pipeline)
 
 
 class ParcelRepository(DocumentRepository):
     collection_name = "parcels"
 
-    def count_by_courier(self, courier_id):
-        return self.count({"courier.id": to_object_id(courier_id)})
+    def get_by_receipt(self, receipt_id):
+        return self.collection.find_one({"receipt.id": to_object_id(receipt_id)})
 
-    def update_courier_snapshot(self, courier_id, courier):
+    def update_receipt_snapshot(self, receipt_id, receipt):
+        """
+        В посылке хранится номер чека, поэтому после изменения чека
+        номер обновляется и в его посылке.
+        """
         return self.collection.update_many(
-            {"courier.id": to_object_id(courier_id)},
-            {"$set": {"courier": courier_snapshot(courier_id, courier)}},
+            {"receipt.id": to_object_id(receipt_id)},
+            {"$set": {"receipt.number": receipt["receipt_number"]}},
         ).modified_count
 
-    def parcels_count_by_courier(self, courier_ids):
-        pipeline = [
-            {"$match": {"courier.id": {"$in": list(courier_ids)}}},
-            {"$group": {"_id": "$courier.id", "count": {"$sum": 1}}},
-        ]
-        return {item["_id"]: item["count"] for item in self.collection.aggregate(pipeline)}
-
-
-def courier_full_name(document):
-    parts = [document.get("last_name"), document.get("first_name"), document.get("middle_name")]
-    return " ".join(part for part in parts if part)
-
-
-def courier_snapshot(courier_id, courier):
-    """Краткие данные курьера, которые встраиваются в документ посылки."""
-    return {
-        "id": to_object_id(courier_id),
-        "full_name": courier_full_name(courier),
-        "phone": courier.get("phone"),
-    }
+    def statuses_by_receipt(self, receipt_ids):
+        """Словарь {id чека: статус посылки} одним запросом."""
+        cursor = self.collection.find(
+            {"receipt.id": {"$in": list(receipt_ids)}},
+            {"receipt.id": 1, "status": 1},
+        )
+        return {document["receipt"]["id"]: document["status"] for document in cursor}

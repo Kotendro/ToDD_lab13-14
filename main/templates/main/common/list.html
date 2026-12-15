@@ -12,6 +12,10 @@
 
     {# Кнопки действий #}
     {% if pick %}
+        <div class="bg-gray-100 border border-gray-300 px-4 py-3 text-gray-700">
+            Выберите документ «{{ pick.field_title }}» для формы «{{ pick.form_title }}»:
+            выделите строку и нажмите «Выбрать». Найти нужный помогут фильтры справа.
+        </div>
         <div class="flex flex-wrap gap-2">
             <button id="pickBtn" disabled="disabled" data-select-url="{{ pick.select_url }}" class="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed">
                 Выбрать

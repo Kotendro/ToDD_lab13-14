@@ -1,0 +1,104 @@
+{% extends "main/base.html" %}
+{% load widget_tweaks query_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h1 class="text-3xl font-bold text-gray-800">{{ title }}</h1>
+    <a href="{{ receipt_create_url }}" class="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700">
+        Новый чек
+    </a>
+</div>
+
+<form method="get" class="mb-6 flex flex-wrap items-end gap-3 bg-gray-100 p-3">
+    <div class="flex-1 min-w-64">
+        <label for="{{ form.q.id_for_label }}" class="block text-sm text-gray-700 mb-1">{{ form.q.label }}</label>
+        {% render_field form.q class="w-full px-2 py-1 border border-gray-300 bg-white text-sm" %}
+    </div>
+    <div>
+        <label for="{{ form.store.id_for_label }}" class="block text-sm text-gray-700 mb-1">{{ form.store.label }}</label>
+        {% render_field form.store class="px-2 py-1 border border-gray-300 bg-white text-sm" %}
+    </div>
+    <div>
+        <label for="{{ form.status.id_for_label }}" class="block text-sm text-gray-700 mb-1">{{ form.status.label }}</label>
+        {% render_field form.status class="px-2 py-1 border border-gray-300 bg-white text-sm" %}
+    </div>
+    <div>
+        <label for="{{ form.purchased_from.id_for_label }}" class="block text-sm text-gray-700 mb-1">{{ form.purchased_from.label }}</label>
+        {% render_field form.purchased_from class="px-2 py-1 border border-gray-300 bg-white text-sm" %}
+    </div>
+    <div>
+        <label for="{{ form.purchased_to.id_for_label }}" class="block text-sm text-gray-700 mb-1">{{ form.purchased_to.label }}</label>
+        {% if form.purchased_to.errors %}
+            {% render_field form.purchased_to class="px-2 py-1 border border-red-400 bg-white text-sm" %}
+        {% else %}
+            {% render_field form.purchased_to class="px-2 py-1 border border-gray-300 bg-white text-sm" %}
+        {% endif %}
+    </div>
+    <button type="submit" class="px-4 py-1 bg-blue-600 text-white hover:bg-blue-700 text-sm h-[30px]">Найти</button>
+    <a href="?" class="px-4 py-1 bg-gray-200 text-gray-700 hover:bg-gray-300 text-sm">Сбросить</a>
+    {% for error in form.purchased_to.errors %}
+        <p class="w-full text-xs text-red-700">{{ error }}</p>
+    {% endfor %}
+</form>
+
+{% if cards %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        {% for card in cards %}
+            <article class="relative flex flex-col self-start border border-gray-200 bg-white hover:border-blue-600">
+                <div class="h-44 flex flex-col gap-1 p-4 overflow-hidden">
+                    <a href="{{ card.receipt_url }}" title="{{ card.title }}" class="h-12 line-clamp-2 font-semibold text-gray-800 after:absolute after:inset-0">
+                        {{ card.title }}
+                    </a>
+                    <p class="text-xl font-bold text-gray-800">{{ card.total }} ₽</p>
+                    <p class="truncate text-sm text-gray-500" title="Чек {{ card.receipt_number }} от {{ card.purchased_at }}">Чек {{ card.receipt_number }} от {{ card.purchased_at }} · {{ card.items_count }} шт.</p>
+                    <p class="mt-auto truncate text-sm text-gray-700" title="{{ card.store }}, {{ card.store_city }}">{{ card.store }}, {{ card.store_city }}</p>
+                    <p class="truncate text-sm text-gray-700" title="{{ card.customer }}, {{ card.customer_city }}">Покупатель: {{ card.customer }}, {{ card.customer_city }}</p>
+                </div>
+
+                <div class="h-36 flex flex-col gap-1 border-t border-gray-200 p-4 text-sm text-gray-700 overflow-hidden">
+                    <span class="self-start px-2 py-0.5 text-xs font-semibold {{ card.status_color }}">{{ card.status_label }}</span>
+                    {% if card.parcel %}
+                        <p class="truncate" title="{{ card.parcel.tracking_number }} · {{ card.parcel.route }}">{{ card.parcel.tracking_number }} · {{ card.parcel.route }}</p>
+                        <p class="truncate" title="курьер {{ card.parcel.courier }}">{{ card.parcel.weight }} кг · курьер {{ card.parcel.courier }}</p>
+                        <p class="truncate text-gray-500">Отправлена {{ card.parcel.sent_at }}</p>
+                        <p class="truncate text-gray-500">{% if card.parcel.received_at %}Получена {{ card.parcel.received_at }}{% else %}Ещё не получена{% endif %}</p>
+                    {% else %}
+                        <p class="text-gray-500">Посылка по чеку ещё не оформлена.</p>
+                    {% endif %}
+                </div>
+
+                <div class="h-10 flex border-t border-gray-200 text-sm whitespace-nowrap">
+                    <a href="{{ card.receipt_url }}" class="relative z-10 flex flex-1 items-center justify-center bg-gray-100 text-gray-700 hover:bg-gray-200">
+                        Чек
+                    </a>
+                    <a href="{{ card.parcel_url }}" class="relative z-10 flex flex-1 items-center justify-center bg-blue-600 text-white hover:bg-blue-700">
+                        {% if card.parcel %}Посылка{% else %}Оформить доставку{% endif %}
+                    </a>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+
+    {% if is_paginated %}
+        <div class="mt-6 flex items-center gap-4 bg-gray-100 px-3 py-3">
+            <span class="text-sm text-gray-700">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }} · найдено {{ page_obj.paginator.count }}</span>
+            <div class="flex space-x-2">
+                {% if page_obj.has_previous %}
+                    <a href="{% query_replace page=1 %}" class="px-2 py-1 bg-gray-200 text-gray-700 hover:bg-gray-300 text-sm">&lt;&lt;</a>
+                    <a href="{% query_replace page=page_obj.previous_page_number %}" class="px-2 py-1 bg-gray-200 text-gray-700 hover:bg-gray-300 text-sm">&lt;</a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                    <a href="{% query_replace page=page_obj.next_page_number %}" class="px-2 py-1 bg-gray-200 text-gray-700 hover:bg-gray-300 text-sm">&gt;</a>
+                    <a href="{% query_replace page=page_obj.paginator.num_pages %}" class="px-2 py-1 bg-gray-200 text-gray-700 hover:bg-gray-300 text-sm">&gt;&gt;</a>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+{% elif form.is_bound %}
+    <p class="text-gray-700 italic">По заданным условиям ничего не найдено.</p>
+{% else %}
+    <p class="text-gray-700 italic">Чеков пока нет.</p>
+{% endif %}
+{% endblock %}

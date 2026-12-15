@@ -1,4 +1,4 @@
-from main.db import CourierRepository, ParcelRepository
+from main.db import ParcelRepository, ReceiptRepository
 from main.documents import PARCEL_FILTER_FIELDS, PARCEL_LIST_FIELDS
 from main.forms import ParcelForm
 from main.views.common import (
@@ -19,21 +19,39 @@ class ParcelMixin:
     not_found_message = "Посылка не найдена."
 
 
+class ParcelFormMixin:
+    """
+    Когда в форме посылки выбран чек (через список или "Оформить доставку"),
+    из чека берутся получатель (покупатель), адрес отправителя (магазин),
+    масса и габариты. Курьер, трек-номер и паспортные данные не меняются.
+    """
+
+    form_class = ParcelForm
+
+    def fill_from_receipt(self, initial, receipt_id):
+        receipt = ReceiptRepository().get(receipt_id)
+        if receipt is not None:
+            initial.update(ParcelForm.initial_from_receipt(receipt))
+
+    def after_pick(self, initial, field_name, picked):
+        if field_name == "receipt":
+            self.fill_from_receipt(initial, picked)
+
+
 class ParcelListView(ParcelMixin, BaseDocumentListView):
     list_fields = PARCEL_LIST_FIELDS
     filter_fields = PARCEL_FILTER_FIELDS
 
-    def get_reference_choices(self):
-        return {"courier.id": CourierRepository().choices()}
+
+class ParcelCreateView(ParcelMixin, ParcelFormMixin, BaseDocumentCreateView):
+    def get_base_initial(self):
+        initial = super().get_base_initial()
+        if initial.get("receipt"):
+            self.fill_from_receipt(initial, initial["receipt"])
+        return initial
 
 
-class ParcelCreateView(ParcelMixin, BaseDocumentCreateView):
-    form_class = ParcelForm
-
-
-class ParcelUpdateView(ParcelMixin, BaseDocumentUpdateView):
-    form_class = ParcelForm
-
+class ParcelUpdateView(ParcelMixin, ParcelFormMixin, BaseDocumentUpdateView):
     def get_document_title(self, document):
         return f"посылка {document['tracking_number']}"
 

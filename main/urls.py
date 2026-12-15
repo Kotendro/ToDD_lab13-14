@@ -2,16 +2,16 @@ from django.urls import path, register_converter
 
 from .converters import ObjectIdConverter
 from .views.documents import (
-    CourierCreateView,
-    CourierDeleteView,
-    CourierListView,
-    CourierUpdateView,
     ParcelCreateView,
     ParcelDeleteView,
     ParcelListView,
     ParcelUpdateView,
+    ReceiptCreateView,
+    ReceiptDeleteView,
+    ReceiptListView,
+    ReceiptUpdateView,
 )
-from .views.index import IndexView
+from .views.index import CardsView
 from .views.reports import DocumentReportPdfView, DocumentReportView
 
 app_name = "main"
@@ -28,13 +28,32 @@ def crud_paths(prefix, name, list_view, create_view, update_view, delete_view):
     ]
 
 
+def report_paths(prefix, key):
+    return [
+        path(
+            f"reports/{prefix}/",
+            DocumentReportView.as_view(report_key=key),
+            name=f"{key}_report",
+        ),
+        path(
+            f"reports/{prefix}/pdf/",
+            DocumentReportPdfView.as_view(report_key=key),
+            name=f"{key}_report_pdf",
+        ),
+    ]
+
+
 urlpatterns = [
-    path("", IndexView.as_view(), name="index"),
-    path("reports/documents/", DocumentReportView.as_view(), name="document_report"),
-    path(
-        "reports/documents/pdf/",
-        DocumentReportPdfView.as_view(),
-        name="document_report_pdf",
+    path("", CardsView.as_view(), name="index"),
+    *report_paths("receipts", "receipt"),
+    *report_paths("parcels", "parcel"),
+    *crud_paths(
+        "receipts",
+        "receipt",
+        ReceiptListView,
+        ReceiptCreateView,
+        ReceiptUpdateView,
+        ReceiptDeleteView,
     ),
     *crud_paths(
         "parcels",
@@ -43,13 +62,5 @@ urlpatterns = [
         ParcelCreateView,
         ParcelUpdateView,
         ParcelDeleteView,
-    ),
-    *crud_paths(
-        "couriers",
-        "courier",
-        CourierListView,
-        CourierCreateView,
-        CourierUpdateView,
-        CourierDeleteView,
     ),
 ]

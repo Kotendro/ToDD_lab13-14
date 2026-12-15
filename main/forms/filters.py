@@ -16,12 +16,33 @@ from main.documents.fields import (
     DATE,
     DATETIME,
     FLOAT,
+    MONEY,
     INTEGER,
     REFERENCE,
 )
 
 
 class DocumentFilterForm(forms.Form):
+    """
+    Динамическая форма фильтрации по полям документа.
+
+    Как фильтруется каждый тип поля:
+        - text           -> вхождение без учёта регистра ($regex);
+        - choice, ref    -> select, точное совпадение;
+        - bool           -> select Да/Нет;
+        - int, float, money -> диапазон "от" / "до" ($gte / $lte);
+        - date, datetime -> диапазон дат включительно.
+
+    reference_choices - варианты для полей-ссылок: {путь поля: [(id, подпись)]}.
+
+    Ограничения ввода (только буквы, только цифры и т.д.) берутся
+    из main/common/input_rules.py по document_type и пути поля -
+    те же, что и у форм создания/редактирования.
+    Если "от" больше "до", у поля "до" появляется ошибка.
+
+    get_query() возвращает готовый фильтр для collection.find(),
+    self.groups - поля, сгруппированные для шаблона, как в БД 11-12.
+    """
 
     def __init__(
         self,
@@ -103,7 +124,7 @@ class DocumentFilterForm(forms.Form):
                 lambda attrs: forms.DateInput(attrs={**attrs, "type": "date"}, format="%Y-%m-%d"),
             )
 
-        if kind == FLOAT:
+        if kind in (FLOAT, MONEY):
             return self.add_range_fields(
                 name,
                 label,
@@ -156,7 +177,7 @@ class DocumentFilterForm(forms.Form):
             kind = document_field.kind
             condition = {}
 
-            if kind in (DATE, DATETIME, FLOAT, INTEGER):
+            if kind in (DATE, DATETIME, FLOAT, MONEY, INTEGER):
                 start = values.get(f"{name}__gte")
                 end = values.get(f"{name}__lte")
                 if kind in (DATE, DATETIME):

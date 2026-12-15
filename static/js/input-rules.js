@@ -15,7 +15,8 @@
  * корректному значению - так отсекаются и нажатия клавиш, и вставка, и перетаскивание.
  * Запятая в числах сама меняется на точку.
  * Если старое значение из БД не подходит под правило, его разрешается стирать,
- * чтобы его можно было исправить.
+ * чтобы его можно было исправить. Поля, добавленные на страницу позже
+ * (новая строка товара), подключаются событием rules:bind.
  */
 (function () {
     const SIMPLE_RULES = {
@@ -60,9 +61,10 @@
 
     function bindInput(input) {
         const pattern = getPattern(input);
-        if (!pattern) {
+        if (!pattern || input.dataset.inputBound) {
             return;
         }
+        input.dataset.inputBound = 'true';
 
         let lastValue = input.value;
 
@@ -89,5 +91,9 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-input]').forEach(bindInput);
+    });
+
+    document.addEventListener('rules:bind', function (event) {
+        bindInput(event.target);
     });
 })();

@@ -19,12 +19,6 @@ PERSON_INPUT_RULES = {
 }
 
 DOCUMENT_INPUT_RULES = {
-    "courier": {
-        "last_name": "letters",
-        "first_name": "letters",
-        "middle_name": "letters",
-        "phone": "phone",
-    },
     "parcel": {
         "tracking_number": "code",
         **{
@@ -32,6 +26,22 @@ DOCUMENT_INPUT_RULES = {
             for person in ("sender", "recipient")
             for path, rule in PERSON_INPUT_RULES.items()
         },
+        "courier.last_name": "letters",
+        "courier.first_name": "letters",
+        "courier.middle_name": "letters",
+        "courier.phone": "phone",
+    },
+    "receipt": {
+        "receipt_number": "code",
+        "store.address.city": "city",
+        "store.address.postal_code": "digits",
+        "customer.last_name": "letters",
+        "customer.first_name": "letters",
+        "customer.middle_name": "letters",
+        "customer.phone": "phone",
+        "customer.address.city": "city",
+        "customer.address.postal_code": "digits",
+        "items.article": "code",
     },
 }
 
@@ -54,7 +64,10 @@ RULE_VALIDATORS = {
 
 
 def get_input_rule(document_type, path, form_field):
-
+    """
+    Вид ввода для поля: явное правило из DOCUMENT_INPUT_RULES по пути
+    поля в документе, иначе - по типу поля формы. None - ограничений нет.
+    """
     rules = DOCUMENT_INPUT_RULES.get(document_type, {})
     if path in rules:
         return rules[path]
@@ -67,7 +80,17 @@ def get_input_rule(document_type, path, form_field):
 
 
 def apply_input_rule(form_field, rule):
-
+    """
+    Настроить поле формы под вид ввода:
+        - data-input для static/js/input-rules.js, который не даёт ввести
+          лишние символы (type="number" в Firefox пропускает буквы,
+          поэтому числа тоже вводятся в текстовый инпут);
+        - inputmode для экранной клавиатуры на телефоне;
+        - серверный валидатор, если значение пришло в обход JS
+          (если у поля уже есть свой, более строгий regex-валидатор,
+          например "ровно 4 цифры", второй не добавляется).
+    Select, даты и время не трогаются - браузер и так не даёт ввести в них лишнее.
+    """
     widget = form_field.widget
     if rule is None or widget.is_hidden or isinstance(
         widget, (forms.Select, forms.DateInput, forms.DateTimeInput, forms.TimeInput)

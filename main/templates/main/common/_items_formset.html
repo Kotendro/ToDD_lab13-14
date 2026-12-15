@@ -1,0 +1,37 @@
+{% load widget_tweaks %}
+<fieldset class="border border-gray-200 p-4" data-formset="{{ formset.prefix }}">
+    <legend class="px-2 text-lg font-semibold text-gray-700">Товары</legend>
+    {{ formset.management_form }}
+
+    {% for error in formset.non_form_errors %}
+        <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-2 mb-3 text-sm">{{ error }}</div>
+    {% endfor %}
+
+    <div class="overflow-x-auto">
+        <table class="min-w-full">
+            <thead>
+                <tr>
+                    {% for field in formset.empty_form.visible_fields %}
+                        {% if field.name != "DELETE" %}
+                            <th class="px-1 pb-1 text-left text-sm font-medium text-gray-700 whitespace-nowrap">{{ field.label }}</th>
+                        {% endif %}
+                    {% endfor %}
+                    <th class="px-1 pb-1 text-left text-sm font-medium text-gray-700">Удалить</th>
+                </tr>
+            </thead>
+            <tbody data-formset-rows>
+                {% for item_form in formset %}
+                    {% include "main/common/_item_row.html" with item_form=item_form %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <template data-formset-empty>
+        {% include "main/common/_item_row.html" with item_form=formset.empty_form %}
+    </template>
+
+    <button type="button" data-formset-add class="mt-3 px-4 py-2 bg-gray-200 text-gray-700 hover:bg-gray-300">
+        + Добавить товар
+    </button>
+</fieldset>

@@ -1,5 +1,6 @@
 __all__ = [
     "DocumentField",
+    "format_money",
     "get_path",
     "format_value",
     "person_short_name",
@@ -13,6 +14,7 @@ from django.utils import timezone
 TEXT = "text"
 INTEGER = "int"
 FLOAT = "float"
+MONEY = "money"
 DATE = "date"
 DATETIME = "datetime"
 CHOICE = "choice"
@@ -40,6 +42,17 @@ def person_short_name(person):
     return f"{person.get('last_name', '')} {initials}".strip()
 
 
+def format_money(value):
+    """Сумма с разделением разрядов: 54990.5 -> "54 990,50"."""
+    integer, fraction = f"{float(value or 0):.2f}".split(".")
+    groups = []
+    while len(integer) > 3:
+        groups.insert(0, integer[-3:])
+        integer = integer[:-3]
+    groups.insert(0, integer)
+    return f"{' '.join(groups)},{fraction}"
+
+
 def format_value(value, kind=TEXT, choices=()):
     """Значение поля документа в виде строки для таблицы и PDF."""
     if value is None or value == "":
@@ -52,6 +65,8 @@ def format_value(value, kind=TEXT, choices=()):
         return timezone.localtime(value).strftime("%d.%m.%Y %H:%M")
     if kind == DATE and isinstance(value, (date, datetime)):
         return value.strftime("%d.%m.%Y")
+    if kind == MONEY:
+        return format_money(value)
     if kind == FLOAT:
         return f"{value:.2f}".replace(".", ",")
     return str(value)
@@ -59,6 +74,15 @@ def format_value(value, kind=TEXT, choices=()):
 
 @dataclass(frozen=True)
 class DocumentField:
+    """
+    Описание поля документа для таблицы, сортировки и фильтров.
+
+    path      - путь к значению в документе через точку;
+    kind      - тип значения (text, int, float, date, datetime, choice, bool, ref);
+    display   - своя функция отображения (document -> str), если путь
+                указывает не на то, что надо показать (например, ФИО);
+    sortable  - можно ли сортировать таблицу по этому полю.
+    """
 
     path: str
     label: str

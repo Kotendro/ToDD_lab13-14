@@ -1,5 +1,7 @@
 """
 Django settings for config project.
+
+Данные хранятся в MongoDB (см. MONGO ниже), реляционная БД проекту не нужна.
 """
 
 import os

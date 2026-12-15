@@ -11,7 +11,14 @@ from .connection import DRAFT_LIFETIME_SECONDS, get_db
 
 
 class FormDraftRepository:
+    """
+    Черновики форм: то, что пользователь уже ввёл в форму, пока он
+    ушёл на страницу списка выбирать связанный документ (например, курьера).
 
+    Хранятся в коллекции form_drafts. На поле created_at стоит TTL-индекс
+    (main/db/connection.py): MongoDB сама удаляет черновик через
+    DRAFT_LIFETIME_SECONDS, даже если пользователь не вернулся на форму.
+    """
 
     collection_name = "form_drafts"
 
