@@ -62,9 +62,13 @@ class CardFilterForm(forms.Form):
         return cleaned_data
 
     def get_queries(self):
-        if not self.is_bound or not self.is_valid():
-            values = {}
-        else:
+        """
+        Условия для поиска карточек. Берутся только корректно заполненные
+        поля: неверное значение в одном фильтре не отключает остальные.
+        """
+        values = {}
+        if self.is_bound:
+            self.is_valid()
             values = self.cleaned_data
 
         receipt_query = {}

@@ -63,11 +63,18 @@ class DocumentQuery:
         return iter(self.collection.find(self.query).sort(self.sort))
 
     def __getitem__(self, key):
+        """
+        Срез [start:stop] -> skip/limit. Пустой срез (например, [0:0], когда
+        ничего не найдено) сразу даёт пустой список: в MongoDB limit(0)
+        означает "без ограничения", и вернулись бы все документы.
+        """
         if isinstance(key, slice):
             start = key.start or 0
+            if key.stop is not None and key.stop <= start:
+                return []
             cursor = self.collection.find(self.query).sort(self.sort).skip(start)
             if key.stop is not None:
-                cursor = cursor.limit(max(key.stop - start, 0))
+                cursor = cursor.limit(key.stop - start)
             return list(cursor)
         return list(self.collection.find(self.query).sort(self.sort).skip(key).limit(1))[0]
 
@@ -94,13 +101,20 @@ class AggregateQuery:
         return iter(self.collection.aggregate(self.pipeline))
 
     def __getitem__(self, key):
+        """
+        Срез [start:stop] -> $skip/$limit. Пустой срез (например, [0:0], когда
+        поиск ничего не нашёл) сразу даёт пустой список: $limit в MongoDB
+        должен быть больше нуля, иначе запрос падает с ошибкой.
+        """
         if isinstance(key, slice):
             start, stop = key.start or 0, key.stop
         else:
             start, stop = key, key + 1
+        if stop is not None and stop <= start:
+            return []
         stages = [{"$skip": start}]
         if stop is not None:
-            stages.append({"$limit": max(stop - start, 0)})
+            stages.append({"$limit": stop - start})
         result = list(self.collection.aggregate([*self.pipeline, *stages]))
         return result if isinstance(key, slice) else result[0]
 
