@@ -4,30 +4,29 @@ __all__ = [
     "DocumentReport",
     "BaseDocumentReportType",
     "ParcelReportType",
-    "CourierReportType",
+    "ReceiptReportType",
     "REPORT_TYPES",
     "get_report_type",
 ]
 
 from dataclasses import dataclass, field
 
-from pymongo import ASCENDING, DESCENDING
+from pymongo import DESCENDING
 
-from main.db import CourierRepository, ParcelRepository
+from main.db import ParcelRepository, ReceiptRepository
 from main.documents import (
-    COURIER_FILTER_FIELDS,
-    COURIER_REPORT_FIELDS,
     PARCEL_FILTER_FIELDS,
     PARCEL_REPORT_FIELDS,
+    RECEIPT_FILTER_FIELDS,
+    RECEIPT_REPORT_FIELDS,
+    STATUS_CHOICES,
 )
-from main.documents.fields import format_value
+from main.documents.fields import format_money, format_value
 from main.forms import DocumentFilterForm
 
 
 @dataclass(frozen=True)
 class DocumentReport:
-    """Готовый отчёт: заголовок, применённые параметры, таблица и итоги."""
-
     title: str
     applied: list[tuple[str, str]] = field(default_factory=list)
     header: list[str] = field(default_factory=list)
@@ -47,19 +46,10 @@ class DocumentReport:
 
 
 class BaseDocumentReportType:
-    """
-    Отчёт - список документов одного типа по параметрам.
-
-    Параметры - та же форма фильтров, что и на странице списка
-    (filter_fields), колонки отчёта - report_fields.
-    Наследник может добавить вычисляемые колонки (get_extra_columns)
-    и строку итогов (get_totals).
-    column_widths - относительные ширины колонок для PDF.
-    """
+    """Отчёт - список документов одного типа по параметрам."""
 
     key = None
     title = None
-    document_title = None
     repository_class = None
     filter_fields = []
     report_fields = []
@@ -106,15 +96,11 @@ class BaseDocumentReportType:
 class ParcelReportType(BaseDocumentReportType):
     key = "parcel"
     title = "Список посылок"
-    document_title = "Посылки"
     repository_class = ParcelRepository
     filter_fields = PARCEL_FILTER_FIELDS
     report_fields = PARCEL_REPORT_FIELDS
     sort = [("sent_at", DESCENDING), ("_id", DESCENDING)]
-    column_widths = [11, 11, 18, 11, 7, 9, 14, 9, 10, 10]
-
-    def get_reference_choices(self):
-        return {"courier.id": CourierRepository().choices()}
+    column_widths = [11, 9, 12, 20, 7, 9, 11, 9, 10, 10]
 
     def get_totals(self, documents):
         total_weight = sum(document.get("weight_kg") or 0 for document in documents)
@@ -126,36 +112,40 @@ class ParcelReportType(BaseDocumentReportType):
         ]
 
 
-class CourierReportType(BaseDocumentReportType):
-    key = "courier"
-    title = "Список курьеров"
-    document_title = "Курьеры"
-    repository_class = CourierRepository
-    filter_fields = COURIER_FILTER_FIELDS
-    report_fields = COURIER_REPORT_FIELDS
-    sort = [("last_name", ASCENDING), ("first_name", ASCENDING)]
-    column_widths = [30, 16, 18, 12, 10, 14]
+class ReceiptReportType(BaseDocumentReportType):
+    key = "receipt"
+    title = "Список товарных чеков"
+    repository_class = ReceiptRepository
+    filter_fields = RECEIPT_FILTER_FIELDS
+    report_fields = RECEIPT_REPORT_FIELDS
+    sort = [("purchased_at", DESCENDING), ("_id", DESCENDING)]
+    column_widths = [10, 11, 15, 12, 11, 22, 5, 11, 11]
 
     def get_extra_columns(self, documents):
-        counts = ParcelRepository().parcels_count_by_courier(
+        statuses = ParcelRepository().statuses_by_receipt(
             document["_id"] for document in documents
         )
-        return ["Посылок"], [[str(counts.get(document["_id"], 0))] for document in documents]
+        labels = dict(STATUS_CHOICES)
+        return ["Доставка"], [
+            [labels.get(statuses.get(document["_id"]), "Ожидает отправки")]
+            for document in documents
+        ]
 
     def get_totals(self, documents):
-        active = sum(1 for document in documents if document.get("is_active"))
+        total = sum(document.get("total") or 0 for document in documents)
+        average = total / len(documents) if documents else 0
         return [
-            ("Курьеров", str(len(documents))),
-            ("Работают", str(active)),
+            ("Чеков", str(len(documents))),
+            ("Сумма, ₽", format_money(total)),
+            ("Средний чек, ₽", format_money(average)),
         ]
 
 
 REPORT_TYPES = {
     report_type.key: report_type
-    for report_type in (ParcelReportType(), CourierReportType())
+    for report_type in (ReceiptReportType(), ParcelReportType())
 }
 
 
 def get_report_type(key):
-    """Тип отчёта по ключу из query, по умолчанию - посылки."""
-    return REPORT_TYPES.get(key) or REPORT_TYPES["parcel"]
+    return REPORT_TYPES[key]

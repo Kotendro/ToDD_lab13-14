@@ -1,21 +1,14 @@
 /**
  * Ограничение ввода в полях с атрибутом data-input.
  *
- * Виды ввода (выставляются в main/common/input_rules.py):
- *   integer        - только цифры;
- *   digits         - только цифры (серия и номер паспорта, индекс);
- *   decimal        - цифры и одна точка, не больше data-decimal-places знаков после неё;
- *   signed_decimal - то же, но можно минус в начале;
- *   letters        - только буквы, пробел, дефис, апостроф;
- *   city           - буквы, пробел, точка, дефис, скобки;
- *   phone          - цифры, + в начале, пробел, скобки, дефис;
- *   code           - латинские буквы, цифры, дефис (буквы переводятся в заглавные).
- *
- * Если новое значение не подходит под правило, поле откатывается к последнему
- * корректному значению - так отсекаются и нажатия клавиш, и вставка, и перетаскивание.
- * Запятая в числах сама меняется на точку.
- * Если старое значение из БД не подходит под правило, его разрешается стирать,
- * чтобы его можно было исправить.
+ *   integer        - только цифры
+ *   digits         - только цифры
+ *   decimal        - цифры и одна точка, не больше data-decimal-places знаков после неё
+ *   signed_decimal
+ *   letters        - только буквы, пробел, дефис, апостроф
+ *   city           - буквы, пробел, точка, дефис, скобки
+ *   phone          
+ *   code           - латинские буквы, цифры, дефис
  */
 (function () {
     const SIMPLE_RULES = {
@@ -60,9 +53,10 @@
 
     function bindInput(input) {
         const pattern = getPattern(input);
-        if (!pattern) {
+        if (!pattern || input.dataset.inputBound) {
             return;
         }
+        input.dataset.inputBound = 'true';
 
         let lastValue = input.value;
 
@@ -89,5 +83,9 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-input]').forEach(bindInput);
+    });
+
+    document.addEventListener('rules:bind', function (event) {
+        bindInput(event.target);
     });
 })();

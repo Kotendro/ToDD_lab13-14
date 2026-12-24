@@ -7,12 +7,14 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from main.db import CourierRepository, ParcelRepository
-from main.db.repository import courier_snapshot
-from main.documents import STATUS_CHOICES
+from main.common.widgets import RelatedPickerWidget
+from main.db import ParcelRepository, ReceiptRepository
+from main.db.repository import receipt_snapshot
+from main.documents import STATUS_CHOICES, TRANSPORT_CHOICES
 
 from .base import DocumentForm, date_to_datetime, datetime_to_date
 from .validators import (
+    normalize_phone,
     passport_number_validator,
     passport_series_validator,
     postal_code_validator,
@@ -28,10 +30,7 @@ DATETIME_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"]
 
 
 def person_form_fields():
-    """
-    Поля формы одного участника (отправителя или получателя):
-    ФИО, адрес и паспортные данные. Ключ - путь внутри вложенного документа.
-    """
+    """Поля формы для отправителя или получателя"""
     return {
         "last_name": forms.CharField(label="Фамилия", max_length=60),
         "first_name": forms.CharField(label="Имя", max_length=60),
@@ -61,20 +60,48 @@ def person_form_fields():
     }
 
 
+def courier_form_fields():
+    """Поля курьера"""
+    return {
+        "last_name": forms.CharField(label="Фамилия курьера", max_length=60),
+        "first_name": forms.CharField(label="Имя курьера", max_length=60),
+        "middle_name": forms.CharField(label="Отчество курьера", max_length=60, required=False),
+        "phone": forms.CharField(label="Телефон курьера", max_length=25),
+        "transport": forms.ChoiceField(label="Транспорт", choices=TRANSPORT_CHOICES),
+    }
+
+
 def form_name(prefix, path):
     return f"{prefix}_{path.replace('.', '_')}"
 
 
+def receipt_parcel_size(receipt):
+    """
+    Масса и габариты посылки по товарам чека: масса - сумма масс всех
+    единиц товара, длина и ширина - наибольшие среди товаров,
+    высота - товары складываются стопкой (не больше 500 см).
+    """
+    items = receipt.get("items") or []
+    weight = sum((item.get("weight_kg") or 0) * (item.get("quantity") or 0) for item in items)
+    return {
+        "weight_kg": round(weight, 2),
+        "length_cm": max((item.get("length_cm") or 0 for item in items), default=0),
+        "width_cm": max((item.get("width_cm") or 0 for item in items), default=0),
+        "height_cm": min(
+            sum((item.get("height_cm") or 0) * (item.get("quantity") or 0) for item in items),
+            500,
+        ),
+    }
+
+
 class ParcelForm(DocumentForm):
-    """
-    Форма посылки. Отправитель и получатель - вложенные документы
-    с одинаковым набором полей, поэтому их поля создаются в setup_fields
-    из person_form_fields() с префиксом sender_ / recipient_.
-    """
+    """Форма посылки"""
 
     document_type = "parcel"
+    reference_fields = {"receipt": "receipt"}
 
     tracking_number = forms.CharField(label="Трек-номер", max_length=20)
+    receipt = forms.CharField(label="Товарный чек")
     weight_kg = forms.DecimalField(
         label="Масса, кг",
         min_value=Decimal("0.01"),
@@ -85,7 +112,6 @@ class ParcelForm(DocumentForm):
     length_cm = forms.IntegerField(label="Длина, см", min_value=1, max_value=500)
     width_cm = forms.IntegerField(label="Ширина, см", min_value=1, max_value=500)
     height_cm = forms.IntegerField(label="Высота, см", min_value=1, max_value=500)
-    courier = forms.ChoiceField(label="Курьер", required=False)
     status = forms.ChoiceField(label="Статус", choices=STATUS_CHOICES)
     sent_at = forms.DateTimeField(
         label="Дата и время отправления",
@@ -100,12 +126,16 @@ class ParcelForm(DocumentForm):
     )
 
     def setup_fields(self):
-        self.fieldsets = [("Посылка", ["tracking_number", "status"])]
+        self.fieldsets = [("Посылка", ["tracking_number", "receipt", "status"])]
         self.field_paths = {}
 
-        for prefix, title in PERSONS:
+        groups = [
+            *((prefix, title, person_form_fields()) for prefix, title in PERSONS),
+            ("courier", "Курьер", courier_form_fields()),
+        ]
+        for prefix, title, fields in groups:
             names = []
-            for path, field in person_form_fields().items():
+            for path, field in fields.items():
                 name = form_name(prefix, path)
                 self.fields[name] = field
                 self.field_paths[name] = f"{prefix}.{path}"
@@ -114,14 +144,56 @@ class ParcelForm(DocumentForm):
 
         self.fieldsets += [
             ("Масса и габариты", ["weight_kg", "length_cm", "width_cm", "height_cm"]),
-            ("Курьер и даты", ["courier", "sent_at", "received_at"]),
+            ("Даты", ["sent_at", "received_at"]),
         ]
 
-        self.couriers = CourierRepository()
-        self.fields["courier"].choices = [("", "Не назначен"), *self.couriers.choices()]
+        self.receipts = ReceiptRepository()
+        self.fields["receipt"].widget = RelatedPickerWidget(get_label=self.receipt_label)
 
     def get_field_path(self, name):
         return self.field_paths.get(name, name)
+
+    def receipt_label(self, receipt_id):
+        receipt = self.receipts.get(receipt_id)
+        if receipt is None:
+            return None
+        return f"{receipt['receipt_number']} от {timezone.localtime(receipt['purchased_at']):%d.%m.%Y}"
+
+    def clean_receipt(self):
+        receipt = self.receipts.get(self.cleaned_data["receipt"])
+        if receipt is None:
+            raise forms.ValidationError("Чек не найден - выберите его заново.")
+        if ParcelRepository().exists({"receipt.id": receipt["_id"]}, exclude_pk=self.pk):
+            raise forms.ValidationError("По этому чеку посылка уже оформлена.")
+        self.receipt_document = receipt
+        return str(receipt["_id"])
+
+    def clean_courier_phone(self):
+        phone = normalize_phone(self.cleaned_data["courier_phone"])
+        if not 10 <= len(phone.lstrip("+")) <= 15:
+            raise forms.ValidationError("В номере телефона должно быть от 10 до 15 цифр.")
+        return phone
+
+    @classmethod
+    def initial_from_receipt(cls, receipt):
+        """Начальные значения посылки по чеку"""
+        
+        customer = receipt.get("customer") or {}
+        address = customer.get("address") or {}
+        store_address = (receipt.get("store") or {}).get("address") or {}
+        return {
+            "receipt": str(receipt["_id"]),
+            form_name("recipient", "last_name"): customer.get("last_name"),
+            form_name("recipient", "first_name"): customer.get("first_name"),
+            form_name("recipient", "middle_name"): customer.get("middle_name"),
+            form_name("recipient", "address.city"): address.get("city"),
+            form_name("recipient", "address.street"): address.get("street"),
+            form_name("recipient", "address.postal_code"): address.get("postal_code"),
+            form_name("sender", "address.city"): store_address.get("city"),
+            form_name("sender", "address.street"): store_address.get("street"),
+            form_name("sender", "address.postal_code"): store_address.get("postal_code"),
+            **receipt_parcel_size(receipt),
+        }
 
     def clean_tracking_number(self):
         tracking_number = self.cleaned_data["tracking_number"].strip().upper()
@@ -130,11 +202,7 @@ class ParcelForm(DocumentForm):
         return tracking_number
 
     def clean(self):
-        """
-        Проверки, которые зависят от нескольких полей или от текущего времени:
-        даты не в будущем, получение не раньше отправления, статус согласован
-        с датой получения, паспорт выдан до отправки посылки.
-        """
+        """Проверки"""
         cleaned_data = super().clean()
         sent_at = cleaned_data.get("sent_at")
         received_at = cleaned_data.get("received_at")
@@ -143,6 +211,9 @@ class ParcelForm(DocumentForm):
 
         if sent_at and sent_at > now:
             self.add_error("sent_at", "Дата отправления не может быть в будущем.")
+        receipt = getattr(self, "receipt_document", None)
+        if sent_at and receipt and sent_at < receipt["purchased_at"]:
+            self.add_error("sent_at", "Посылка не может быть отправлена раньше покупки по чеку.")
         if received_at and received_at > now:
             self.add_error("received_at", "Дата получения не может быть в будущем.")
 
@@ -171,8 +242,11 @@ class ParcelForm(DocumentForm):
             "status": document.get("status"),
             "sent_at": document.get("sent_at"),
             "received_at": document.get("received_at"),
-            "courier": str((document.get("courier") or {}).get("id") or ""),
+            "receipt": str((document.get("receipt") or {}).get("id") or ""),
         }
+        courier = document.get("courier") or {}
+        for path in courier_form_fields():
+            initial[form_name("courier", path)] = courier.get(path)
         for key in ("length_cm", "width_cm", "height_cm"):
             initial[key] = (document.get("dimensions") or {}).get(key)
 
@@ -206,14 +280,12 @@ class ParcelForm(DocumentForm):
 
     def to_document(self):
         data = self.cleaned_data
-        courier = None
-        if data["courier"]:
-            courier_document = self.couriers.get(data["courier"])
-            if courier_document is not None:
-                courier = courier_snapshot(courier_document["_id"], courier_document)
-
+        courier = {
+            path: data[form_name("courier", path)] or None for path in courier_form_fields()
+        }
         return {
             "tracking_number": data["tracking_number"],
+            "receipt": receipt_snapshot(self.receipt_document),
             "sender": self.person_document("sender"),
             "recipient": self.person_document("recipient"),
             "weight_kg": float(data["weight_kg"]),

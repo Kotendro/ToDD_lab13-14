@@ -1,12 +1,14 @@
 {% extends "main/base.html" %}
-{% load widget_tweaks %}
+{% load static widget_tweaks %}
 
 {% block title %}{{ title|capfirst }}{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/formset.js' %}" defer></script>{% endblock %}
 
 {% block content %}
 <h1 class="text-3xl font-bold mb-6 text-gray-800">{{ title|capfirst }}</h1>
 
-<form method="post" class="max-w-4xl">
+<form method="post" class="max-w-5xl">
     {% csrf_token %}
 
     {% if form.non_field_errors %}
@@ -46,6 +48,10 @@
                 </div>
             </fieldset>
         {% endfor %}
+
+        {% if form.item_formset %}
+            {% include "main/common/_items_formset.html" with formset=form.item_formset %}
+        {% endif %}
     </div>
 
     <div class="mt-6 flex items-center justify-end space-x-3">

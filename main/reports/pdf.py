@@ -23,7 +23,6 @@ _FONTS_REGISTERED = False
 
 
 def _register_fonts() -> None:
-    """Зарегистрировать шрифты с кириллицей для ReportLab."""
     global _FONTS_REGISTERED
     if _FONTS_REGISTERED:
         return
@@ -45,18 +44,11 @@ def _register_fonts() -> None:
 
 
 def build_pdf_filename(report_key: str) -> str:
-    """Имя файла с отчётом (только ASCII, чтобы не ломать заголовки)."""
     return f"{report_key}_report_{timezone.localdate():%Y-%m-%d}.pdf"
 
 
 def build_report_pdf(report) -> bytes:
-    """
-    Сформировать PDF-файл отчёта со списком документов.
-
-    Страница альбомная (в списке посылок много колонок), ширины колонок
-    берутся из report.column_widths пропорционально ширине страницы.
-    Шапка таблицы повторяется на каждой странице, под таблицей - итоги.
-    """
+    """Сформировать PDF-файл отчёта."""
     _register_fonts()
 
     title_style = ParagraphStyle(

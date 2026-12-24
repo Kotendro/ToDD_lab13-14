@@ -16,33 +16,13 @@ from main.documents.fields import (
     DATE,
     DATETIME,
     FLOAT,
+    MONEY,
     INTEGER,
     REFERENCE,
 )
 
 
 class DocumentFilterForm(forms.Form):
-    """
-    Динамическая форма фильтрации по полям документа.
-
-    Как фильтруется каждый тип поля:
-        - text           -> вхождение без учёта регистра ($regex);
-        - choice, ref    -> select, точное совпадение;
-        - bool           -> select Да/Нет;
-        - int, float     -> диапазон "от" / "до" ($gte / $lte);
-        - date, datetime -> диапазон дат включительно.
-
-    reference_choices - варианты для полей-ссылок: {путь поля: [(id, подпись)]}.
-
-    Ограничения ввода (только буквы, только цифры и т.д.) берутся
-    из main/common/input_rules.py по document_type и пути поля -
-    те же, что и у форм создания/редактирования.
-    Если "от" больше "до", у поля "до" появляется ошибка.
-
-    get_query() возвращает готовый фильтр для collection.find(),
-    self.groups - поля, сгруппированные для шаблона, как в БД 11-12.
-    """
-
     def __init__(
         self,
         *args,
@@ -86,7 +66,6 @@ class DocumentFilterForm(forms.Form):
         return cleaned_data
 
     def add_filter_fields(self, document_field, reference_choices):
-        """Добавить поля формы для одного поля документа, вернуть их имена."""
         name = document_field.name
         label = document_field.label
         kind = document_field.kind
@@ -123,7 +102,7 @@ class DocumentFilterForm(forms.Form):
                 lambda attrs: forms.DateInput(attrs={**attrs, "type": "date"}, format="%Y-%m-%d"),
             )
 
-        if kind == FLOAT:
+        if kind in (FLOAT, MONEY):
             return self.add_range_fields(
                 name,
                 label,
@@ -138,7 +117,6 @@ class DocumentFilterForm(forms.Form):
         return [name]
 
     def add_range_fields(self, name, label, field_class, make_widget):
-        """Добавить пару полей "от" / "до", make_widget(attrs) создаёт виджет."""
         names = []
         for suffix, placeholder in (("gte", "от"), ("lte", "до")):
             range_name = f"{name}__{suffix}"
@@ -152,10 +130,6 @@ class DocumentFilterForm(forms.Form):
         return names
 
     def get_values(self):
-        """
-        Заполненные и корректные значения фильтров.
-        Кривое значение в одном поле не ломает остальные фильтры.
-        """
         if not self.is_bound:
             return {}
         self.is_valid()
@@ -176,7 +150,7 @@ class DocumentFilterForm(forms.Form):
             kind = document_field.kind
             condition = {}
 
-            if kind in (DATE, DATETIME, FLOAT, INTEGER):
+            if kind in (DATE, DATETIME, FLOAT, MONEY, INTEGER):
                 start = values.get(f"{name}__gte")
                 end = values.get(f"{name}__lte")
                 if kind in (DATE, DATETIME):
@@ -231,5 +205,4 @@ class DocumentFilterForm(forms.Form):
 
 
 def _day_start(day):
-    """Начало суток в текущем часовом поясе (для сравнения с датами в MongoDB)."""
     return timezone.make_aware(datetime.combine(day, time.min))

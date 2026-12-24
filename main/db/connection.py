@@ -5,14 +5,15 @@ __all__ = [
 ]
 
 from django.conf import settings
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo import DESCENDING, MongoClient
+
+DRAFT_LIFETIME_SECONDS = 60 * 60
 
 _client = None
 _indexes_ready = False
 
 
 def get_client():
-    """Один MongoClient на процесс: он сам держит пул соединений."""
     global _client
     if _client is None:
         _client = MongoClient(
@@ -24,7 +25,7 @@ def get_client():
 
 
 def get_db():
-    """База проекта. При первом обращении создаются индексы."""
+    """Получаем объект работы с БД"""
     global _indexes_ready
     db = get_client()[settings.MONGO["NAME"]]
     if not _indexes_ready:
@@ -34,13 +35,15 @@ def get_db():
 
 
 def ensure_indexes(db):
-    """
-    Индексы коллекций. create_index идемпотентен,
-    поэтому вызывать можно сколько угодно раз.
-    """
+    db.receipts.create_index("receipt_number", unique=True)
+    db.receipts.create_index([("purchased_at", DESCENDING)])
+    db.receipts.create_index("items.name")
     db.parcels.create_index("tracking_number", unique=True)
+    db.parcels.create_index(
+        "receipt.id",
+        unique=True,
+        partialFilterExpression={"receipt.id": {"$type": "objectId"}},
+    )
     db.parcels.create_index([("sent_at", DESCENDING)])
     db.parcels.create_index("status")
-    db.parcels.create_index("courier.id")
-    db.couriers.create_index("phone", unique=True)
-    db.couriers.create_index([("last_name", ASCENDING), ("first_name", ASCENDING)])
+    db.form_drafts.create_index("created_at", expireAfterSeconds=DRAFT_LIFETIME_SECONDS)
