@@ -62,7 +62,7 @@ def form_name(prefix, path):
 
 
 class ReceiptItemForm(forms.Form):
-    """Одна строка списка товаров в чеке (элемент массива items)."""
+    """Одна строка списка товаров в чеке"""
 
     name = forms.CharField(label="Товар", max_length=120)
     article = forms.CharField(label="Артикул", max_length=20)
@@ -114,13 +114,7 @@ ReceiptItemFormSet = forms.formset_factory(
 
 
 class ReceiptForm(DocumentForm):
-    """
-    Форма товарного чека. Магазин и покупатель - вложенные документы
-    (поля с префиксами store_ / customer_), список товаров - массив items,
-    он редактируется набором форм ReceiptItemFormSet (self.item_formset).
-    Форма считается заполненной верно, только если верны и все строки товаров.
-    Сумма чека считается по товарам при сохранении.
-    """
+    """Форма товарного чека"""
 
     document_type = "receipt"
 
@@ -199,7 +193,7 @@ class ReceiptForm(DocumentForm):
         return initial
 
     def part_document(self, prefix, fields):
-        """Вложенный документ (магазин или покупатель) из полей с префиксом prefix."""
+        """Вложенный документ (магазин или покупатель)"""
         part = {"address": {}}
         for path in fields:
             value = self.cleaned_data[form_name(prefix, path)] or None
@@ -211,7 +205,7 @@ class ReceiptForm(DocumentForm):
         return part
 
     def items_document(self):
-        """Массив товаров из заполненных строк (строки с галочкой "Удалить" пропускаются)."""
+        """Массив товаров из заполненных строк"""
         items = []
         for item_form in self.item_formset.forms:
             data = item_form.cleaned_data

@@ -9,7 +9,6 @@ from .fields import DATETIME, MONEY, DocumentField, person_short_name
 
 
 def receipt_items_label(document):
-    """Первый товар чека и сколько ещё: "Шкаф-купе «Комфорт» и ещё 2"."""
     items = document.get("items") or []
     if not items:
         return None

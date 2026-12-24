@@ -17,7 +17,6 @@ from .connection import get_db
 
 
 def to_object_id(value):
-    """ObjectId из строки или None, если строка не похожа на ObjectId."""
     if isinstance(value, ObjectId):
         return value
     try:
@@ -27,7 +26,6 @@ def to_object_id(value):
 
 
 def person_full_name(person):
-    """Фамилия Имя Отчество из вложенного документа с ФИО."""
     if not person:
         return ""
     parts = [person.get("last_name"), person.get("first_name"), person.get("middle_name")]
@@ -35,18 +33,11 @@ def person_full_name(person):
 
 
 def receipt_snapshot(receipt):
-    """Ссылка на чек, которая хранится в посылке: id и номер (номер - чтобы показывать без запроса)."""
     return {"id": receipt["_id"], "number": receipt["receipt_number"]}
 
 
 class DocumentQuery:
-    """
-    Ленивый результат find() для Django Paginator.
-
-    Paginator вызывает count() и берёт срез [start:stop] -
-    срез превращается в skip/limit запроса к MongoDB,
-    поэтому из базы читается только текущая страница.
-    """
+    """Обертка find для Django Paginator."""
 
     def __init__(self, collection, query=None, sort=None):
         self.collection = collection
@@ -63,11 +54,6 @@ class DocumentQuery:
         return iter(self.collection.find(self.query).sort(self.sort))
 
     def __getitem__(self, key):
-        """
-        Срез [start:stop] -> skip/limit. Пустой срез (например, [0:0], когда
-        ничего не найдено) сразу даёт пустой список: в MongoDB limit(0)
-        означает "без ограничения", и вернулись бы все документы.
-        """
         if isinstance(key, slice):
             start = key.start or 0
             if key.stop is not None and key.stop <= start:
@@ -80,11 +66,7 @@ class DocumentQuery:
 
 
 class AggregateQuery:
-    """
-    Ленивый результат aggregate() для Django Paginator - как DocumentQuery,
-    только для конвейера (pipeline). count() добавляет в конец $count,
-    срез - $skip и $limit.
-    """
+    """Обертка aggregate для Django Paginator."""
 
     def __init__(self, collection, pipeline):
         self.collection = collection
@@ -101,11 +83,6 @@ class AggregateQuery:
         return iter(self.collection.aggregate(self.pipeline))
 
     def __getitem__(self, key):
-        """
-        Срез [start:stop] -> $skip/$limit. Пустой срез (например, [0:0], когда
-        поиск ничего не нашёл) сразу даёт пустой список: $limit в MongoDB
-        должен быть больше нуля, иначе запрос падает с ошибкой.
-        """
         if isinstance(key, slice):
             start, stop = key.start or 0, key.stop
         else:
@@ -162,20 +139,10 @@ class ReceiptRepository(DocumentRepository):
     collection_name = "receipts"
 
     def store_names(self):
-        """Названия магазинов из всех чеков (distinct) - для фильтра на главной."""
         return sorted(self.collection.distinct("store.name"))
 
     def cards(self, receipt_query=None, card_query=None):
-        """
-        Карточки главной страницы: чек + его посылка одним запросом aggregate.
-
-        receipt_query - условия на сам чек (до объединения, работают индексы чеков);
-        $lookup подтягивает к каждому чеку посылки, у которых receipt.id
-        равен _id чека (по уникальному индексу их не больше одной),
-        $addFields кладёт её в поле parcel (null, если посылки нет);
-        card_query - условия на уже объединённую карточку, например
-        на статус посылки или её трек-номер.
-        """
+        """Карточки главной страницы"""
         pipeline = [
             {"$match": receipt_query or {}},
             {"$sort": {"purchased_at": DESCENDING, "_id": DESCENDING}},
@@ -202,17 +169,14 @@ class ParcelRepository(DocumentRepository):
         return self.collection.find_one({"receipt.id": to_object_id(receipt_id)})
 
     def update_receipt_snapshot(self, receipt_id, receipt):
-        """
-        В посылке хранится номер чека, поэтому после изменения чека
-        номер обновляется и в его посылке.
-        """
+        """Обновление номера чека у посылки"""
         return self.collection.update_many(
             {"receipt.id": to_object_id(receipt_id)},
             {"$set": {"receipt.number": receipt["receipt_number"]}},
         ).modified_count
 
     def statuses_by_receipt(self, receipt_ids):
-        """Словарь {id чека: статус посылки} одним запросом."""
+        """Словарь {id чека: статус посылки} одним запросом"""
         cursor = self.collection.find(
             {"receipt.id": {"$in": list(receipt_ids)}},
             {"receipt.id": 1, "status": 1},

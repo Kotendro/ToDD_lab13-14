@@ -11,7 +11,6 @@ from django.core.validators import RegexValidator
 
 
 def normalize_phone(value):
-    """Телефон без пробелов, скобок и дефисов: +7 (900) 000-00-01 -> +79000000001."""
     value = value.strip()
     digits = re.sub(r"\D", "", value)
     return f"+{digits}" if value.startswith("+") else digits

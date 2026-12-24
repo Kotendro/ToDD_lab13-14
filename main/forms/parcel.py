@@ -30,10 +30,7 @@ DATETIME_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"]
 
 
 def person_form_fields():
-    """
-    Поля формы одного участника (отправителя или получателя):
-    ФИО, адрес и паспортные данные. Ключ - путь внутри вложенного документа.
-    """
+    """Поля формы для отправителя или получателя"""
     return {
         "last_name": forms.CharField(label="Фамилия", max_length=60),
         "first_name": forms.CharField(label="Имя", max_length=60),
@@ -64,7 +61,7 @@ def person_form_fields():
 
 
 def courier_form_fields():
-    """Поля курьера: вложенный документ courier внутри посылки."""
+    """Поля курьера"""
     return {
         "last_name": forms.CharField(label="Фамилия курьера", max_length=60),
         "first_name": forms.CharField(label="Имя курьера", max_length=60),
@@ -98,12 +95,7 @@ def receipt_parcel_size(receipt):
 
 
 class ParcelForm(DocumentForm):
-    """
-    Форма посылки. Посылка самодостаточна: отправитель, получатель и курьер -
-    вложенные документы. Их поля создаются в setup_fields с префиксами
-    sender_ / recipient_ / courier_. С чеком посылка связана ссылкой
-    receipt (один чек - одна посылка), чек выбирается через список.
-    """
+    """Форма посылки"""
 
     document_type = "parcel"
     reference_fields = {"receipt": "receipt"}
@@ -184,11 +176,8 @@ class ParcelForm(DocumentForm):
 
     @classmethod
     def initial_from_receipt(cls, receipt):
-        """
-        Начальные значения посылки по чеку: получатель - покупатель
-        (ФИО и адрес), адрес отправителя - адрес магазина,
-        масса и габариты - по товарам чека.
-        """
+        """Начальные значения посылки по чеку"""
+        
         customer = receipt.get("customer") or {}
         address = customer.get("address") or {}
         store_address = (receipt.get("store") or {}).get("address") or {}
@@ -213,12 +202,7 @@ class ParcelForm(DocumentForm):
         return tracking_number
 
     def clean(self):
-        """
-        Проверки, которые зависят от нескольких полей или от текущего времени:
-        даты не в будущем, получение не раньше отправления, статус согласован
-        с датой получения, паспорт выдан до отправки посылки,
-        посылка отправлена не раньше покупки по чеку.
-        """
+        """Проверки"""
         cleaned_data = super().clean()
         sent_at = cleaned_data.get("sent_at")
         received_at = cleaned_data.get("received_at")

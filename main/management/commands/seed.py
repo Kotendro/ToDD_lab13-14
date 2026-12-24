@@ -107,7 +107,6 @@ class Command(BaseCommand):
         )
 
     def unique(self, used, generate):
-        """Сгенерировать значение, которого ещё нет в used, и запомнить его."""
         while True:
             value = generate()
             if value not in used:
@@ -147,7 +146,6 @@ class Command(BaseCommand):
         }
 
     def make_receipt(self, used_numbers):
-        """Чек: магазин, покупатель и 1-4 разных товара из каталога."""
         store_name, store_city, store_street, store_postal = random.choice(STORES)
         purchased_at = timezone.now() - timedelta(
             days=random.randint(1, 120),
@@ -202,15 +200,6 @@ class Command(BaseCommand):
         }
 
     def make_parcel(self, receipt, couriers, used_tracking):
-        """
-        Посылка по чеку: отправитель - сотрудник магазина, получатель - покупатель
-        (с паспортными данными), масса и габариты - по товарам чека.
-
-        Даты реалистичные: отправка через 1-5 дней после покупки, доставка
-        через 6 часов - 7 дней после отправки. Если отправка ещё не наступила,
-        посылки нет (чек "ожидает отправки"); если доставка ещё не наступила,
-        посылка "принята" или "в пути" без даты получения.
-        """
         now = timezone.now()
         sent_at = receipt["purchased_at"] + timedelta(
             days=random.randint(1, 5), hours=random.randint(1, 12)

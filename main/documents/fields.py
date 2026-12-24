@@ -23,7 +23,6 @@ REFERENCE = "ref"
 
 
 def get_path(document, path):
-    """Значение по пути через точку: get_path(doc, "sender.address.city")."""
     value = document
     for key in path.split("."):
         if not isinstance(value, dict):
@@ -33,7 +32,6 @@ def get_path(document, path):
 
 
 def person_short_name(person):
-    """Фамилия И. О. из вложенного документа с ФИО."""
     if not person:
         return None
     initials = "".join(
@@ -43,7 +41,6 @@ def person_short_name(person):
 
 
 def format_money(value):
-    """Сумма с разделением разрядов: 54990.5 -> "54 990,50"."""
     integer, fraction = f"{float(value or 0):.2f}".split(".")
     groups = []
     while len(integer) > 3:
@@ -74,15 +71,7 @@ def format_value(value, kind=TEXT, choices=()):
 
 @dataclass(frozen=True)
 class DocumentField:
-    """
-    Описание поля документа для таблицы, сортировки и фильтров.
-
-    path      - путь к значению в документе через точку;
-    kind      - тип значения (text, int, float, date, datetime, choice, bool, ref);
-    display   - своя функция отображения (document -> str), если путь
-                указывает не на то, что надо показать (например, ФИО);
-    sortable  - можно ли сортировать таблицу по этому полю.
-    """
+    """Описание поля документа для таблицы, сортировки и фильтров."""
 
     path: str
     label: str

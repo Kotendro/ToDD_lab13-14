@@ -8,20 +8,15 @@ from main.reports.pdf import build_pdf_filename, build_report_pdf
 
 
 class ReportTypeMixin:
-    """Отчёт про один тип документов: report_key - ключ из REPORT_TYPES (receipt / parcel)."""
 
-    report_key = None
+    report_key = None # ключ из REPORT_TYPES
 
     def get_report_type(self):
         return get_report_type(self.report_key)
 
 
 class DocumentReportView(ReportTypeMixin, TemplateView):
-    """
-    Страница отчёта: параметры отбора (та же форма фильтров,
-    что и у списка документов), таблица с итогами и ссылка на PDF.
-    Отчёт строится только после нажатия "Создать" (submitted=1).
-    """
+    """Страница отчёта"""
 
     template_name = "main/reports/document_report.html"
 
@@ -48,7 +43,7 @@ class DocumentReportView(ReportTypeMixin, TemplateView):
 
 
 class DocumentReportPdfView(ReportTypeMixin, View):
-    """Скачивание отчёта в PDF с теми же параметрами."""
+    """Скачивание отчёта в PDF"""
 
     http_method_names = ["get"]
 

@@ -27,22 +27,12 @@ PICKED_PARAM = "picked"
 
 
 def add_query(url, **params):
-    """Дописать параметры к адресу, в котором уже может быть query."""
     separator = "&" if "?" in url else "?"
     return f"{url}{separator}{urlencode(params)}"
 
 
 class BaseDocumentListView(DocumentMixin, TemplateView):
-    """
-    Вьюха - Общий шаблон для странички list.
-    Поддерживает сортировку, фильтрацию, пагинацию
-    и кнопку "создать на основании".
-
-    list_fields   - колонки таблицы (DocumentField);
-    filter_fields - поля блока фильтров;
-    based_on      - варианты "создать на основании":
-                    [(название, url_name документа, имя параметра)].
-    """
+    """Вьюха - Общий шаблон для странички list."""
 
     template_name = "main/common/list.html"
     paginate_by = 20
@@ -53,11 +43,10 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
     return_url_param = ReturnUrlMixin.return_url_param
 
     def get_reference_choices(self):
-        """Варианты для полей-ссылок в фильтрах: {путь: [(id, подпись)]}."""
         return {}
 
     def get_filter_form(self):
-        """Форма фильтров по текущим GET-параметрам (создаётся один раз)."""
+        """Форма фильтров по текущим GET-параметрам"""
         if not hasattr(self, "_filter_form"):
             self._filter_form = DocumentFilterForm(
                 self.request.GET,
@@ -68,7 +57,6 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
         return self._filter_form
 
     def get_sort(self):
-        """Сортировка из query: sort_by - имя колонки, sort_order - asc/desc."""
         sort_by = self.request.GET.get("sort_by")
         sort_order = self.request.GET.get("sort_order", "asc")
         direction = DESCENDING if sort_order == "desc" else ASCENDING
@@ -88,12 +76,6 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
         return self._paginator
 
     def get_valid_page_url(self):
-        """
-        Если page из query больше не существует (например, удалили
-        последний документ на последней странице или сузили фильтр),
-        вернуть адрес ближайшей валидной страницы с теми же query.
-        Если page валидна - вернуть None.
-        """
         page = self.request.GET.get(self.page_kwarg)
         if page is None:
             return None
@@ -122,12 +104,11 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def with_return_url(self, url, **params):
-        """Добавить к url параметр next с текущим адресом list и доп. параметры."""
+        """Добавить к url параметр next"""
         params[self.return_url_param] = self.request.get_full_path()
         return f"{url}?{urlencode(params)}"
 
     def get_headers(self):
-        """Заголовки колонок с информацией о сортировке."""
         sort_by = self.request.GET.get("sort_by")
         sort_order = self.request.GET.get("sort_order", "asc")
         headers = []
@@ -180,11 +161,7 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
         return context
 
     def get_pick_context(self):
-        """
-        Режим выбора документа для формы (?pick=<ключ черновика>):
-        вместо кнопок создания/изменения - "Выбрать" и "Отмена".
-        "Выбрать" возвращает на форму с параметрами draft и picked=<id>.
-        """
+        """Режим выбора документа для формы"""
         key = self.request.GET.get(PICK_PARAM)
         draft = FormDraftRepository().get(key)
         if draft is None:
@@ -200,27 +177,16 @@ class BaseDocumentListView(DocumentMixin, TemplateView):
 
 
 class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
-    """
-    Общая логика форм создания и редактирования.
-
-    Связанные документы (поля из form_class.reference_fields) выбираются
-    не из выпадающего списка, а на странице списка: кнопка "Выбрать..."
-    сохраняет введённое в черновик (коллекция form_drafts) и переводит
-    на список, после выбора форма открывается снова с теми же данными
-    и выбранным документом.
-    """
+    """Общая логика форм создания и редактирования."""
 
     template_name = "main/common/form.html"
 
     def get_base_initial(self):
-        """Начальные значения формы без учёта черновика."""
         return super().get_initial()
 
     def get_initial(self):
-        """
-        Если вернулись со страницы выбора (?draft=...&picked=...),
-        восстановить введённые раньше значения и подставить выбранный документ.
-        """
+        """Востановление данных по черновику (?draft=...&picked=...)"""
+        
         initial = self.get_base_initial()
         draft = FormDraftRepository().pop(self.request.GET.get(DRAFT_PARAM))
         if draft is None:
@@ -239,7 +205,7 @@ class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
         return initial
 
     def after_pick(self, initial, field_name, picked):
-        """Дозаполнить форму после выбора связанного документа (по умолчанию ничего)."""
+        """Дозаполнить форму после выбора"""
 
     def post(self, request, *args, **kwargs):
         field_name = request.POST.get(PICK_PARAM)
@@ -248,11 +214,7 @@ class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
         return super().post(request, *args, **kwargs)
 
     def start_pick(self, field_name):
-        """
-        Нажата кнопка "Выбрать..." у поля field_name: форма не проверяется
-        и не сохраняется, введённое кладётся в черновик, а пользователь
-        переходит на список связанных документов в режиме выбора.
-        """
+        """Нажата кнопка Выбрать..."""
         url_name = self.form_class.reference_fields.get(field_name)
         if url_name is None:
             return redirect(self.request.get_full_path())
@@ -271,7 +233,7 @@ class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
         return redirect(add_query(reverse(f"main:{url_name}_list"), **{PICK_PARAM: key}))
 
     def get_form_url(self):
-        """Адрес формы без параметров черновика - сюда вернёмся после выбора."""
+        """url формы"""
         query = self.request.GET.copy()
         for key in (DRAFT_PARAM, PICKED_PARAM):
             query.pop(key, None)
@@ -290,15 +252,11 @@ class BaseDocumentFormView(DocumentMixin, ReturnUrlMixin, FormView):
         return context
 
     def after_save(self, pk, document):
-        """Действия после записи документа (например, обновить связанные документы)."""
+        """Действия после записи документа"""
 
 
 class BaseDocumentCreateView(BaseDocumentFormView):
-    """
-    Вьюха - Общий шаблон для странички form при создании.
-    Значения полей можно подставить через query, например
-    ?courier=<id> - так работает "создать на основании".
-    """
+    """Вьюха - Общий шаблон для странички form при создании."""
 
     def get_base_initial(self):
         initial = super().get_base_initial()
@@ -324,9 +282,7 @@ class BaseDocumentCreateView(BaseDocumentFormView):
 
 
 class BaseDocumentUpdateView(BaseDocumentFormView):
-    """
-    Вьюха - Общий шаблон для странички form при редактировании.
-    """
+    """Вьюха - Общий шаблон для странички form при редактировании."""
 
     def get_base_initial(self):
         return self.form_class.document_to_initial(self.get_document())
@@ -364,7 +320,6 @@ class BaseDocumentDeleteView(DocumentMixin, ReturnUrlMixin, View):
     http_method_names = ["post"]
 
     def get_delete_error(self, document):
-        """Причина, по которой документ нельзя удалить, или None."""
         return None
 
     def post(self, request, *args, **kwargs):

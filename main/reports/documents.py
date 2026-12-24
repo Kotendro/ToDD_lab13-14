@@ -27,8 +27,6 @@ from main.forms import DocumentFilterForm
 
 @dataclass(frozen=True)
 class DocumentReport:
-    """Готовый отчёт: заголовок, применённые параметры, таблица и итоги."""
-
     title: str
     applied: list[tuple[str, str]] = field(default_factory=list)
     header: list[str] = field(default_factory=list)
@@ -48,15 +46,7 @@ class DocumentReport:
 
 
 class BaseDocumentReportType:
-    """
-    Отчёт - список документов одного типа по параметрам.
-
-    Параметры - та же форма фильтров, что и на странице списка
-    (filter_fields), колонки отчёта - report_fields.
-    Наследник может добавить вычисляемые колонки (get_extra_columns)
-    и строку итогов (get_totals).
-    column_widths - относительные ширины колонок для PDF.
-    """
+    """Отчёт - список документов одного типа по параметрам."""
 
     key = None
     title = None
@@ -123,11 +113,6 @@ class ParcelReportType(BaseDocumentReportType):
 
 
 class ReceiptReportType(BaseDocumentReportType):
-    """
-    Список чеков. Колонка "Доставка" берётся из второй коллекции -
-    статус посылки по каждому чеку одним запросом по receipt.id.
-    """
-
     key = "receipt"
     title = "Список товарных чеков"
     repository_class = ReceiptRepository

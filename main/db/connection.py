@@ -14,7 +14,6 @@ _indexes_ready = False
 
 
 def get_client():
-    """Один MongoClient на процесс: он сам держит пул соединений."""
     global _client
     if _client is None:
         _client = MongoClient(
@@ -26,7 +25,7 @@ def get_client():
 
 
 def get_db():
-    """База проекта. При первом обращении создаются индексы."""
+    """Получаем объект работы с БД"""
     global _indexes_ready
     db = get_client()[settings.MONGO["NAME"]]
     if not _indexes_ready:
@@ -36,18 +35,6 @@ def get_db():
 
 
 def ensure_indexes(db):
-    """
-    Индексы коллекций. create_index идемпотентен,
-    поэтому вызывать можно сколько угодно раз.
-    parcels.receipt.id - уникальный: по одному чеку одна посылка.
-    Индекс частичный (partialFilterExpression): учитываются только посылки,
-    у которых есть ссылка на чек, поэтому старые документы без неё
-    не мешают создать индекс.
-    receipts.items.name - индекс по полю внутри массива (multikey):
-    ускоряет поиск чеков по названию товара.
-    form_drafts.created_at - TTL-индекс: MongoDB сама удаляет
-    черновики форм старше DRAFT_LIFETIME_SECONDS.
-    """
     db.receipts.create_index("receipt_number", unique=True)
     db.receipts.create_index([("purchased_at", DESCENDING)])
     db.receipts.create_index("items.name")
